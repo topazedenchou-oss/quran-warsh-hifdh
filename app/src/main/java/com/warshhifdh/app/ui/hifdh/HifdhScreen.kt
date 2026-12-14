@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Headset
+import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PhoneAndroid
@@ -50,6 +51,8 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalButton
@@ -69,8 +72,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -93,6 +98,7 @@ import com.warshhifdh.app.domain.model.WordState
 import com.warshhifdh.app.ui.components.AudioPlayerBar
 import com.warshhifdh.app.ui.components.SurahHeaderBanner
 import com.warshhifdh.app.ui.components.toArabicIndicDigits
+import com.warshhifdh.app.ui.theme.WarshTajwidHighlighter
 import com.warshhifdh.app.ui.theme.rememberWarshFontFamily
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -112,6 +118,7 @@ fun HifdhScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val micPermissionMessage = stringResource(R.string.hifdh_mic_permission)
+    var showEngineMenu by remember { mutableStateOf(false) }
 
     LaunchedEffect(pageNumber) {
         viewModel.loadPage(pageNumber)
@@ -156,34 +163,67 @@ fun HifdhScreen(
                     )
                 },
                 actions = {
-                    FilterChip(
-                        selected = uiState.engineMode == RecognitionEngineMode.GEMINI_API,
-                        enabled = !uiState.isRecording && !uiState.isAnalyzing && uiState.hasGeminiKey,
-                        onClick = viewModel::toggleEngineMode,
-                        leadingIcon = {
-                            Icon(
-                                imageVector = if (uiState.engineMode == RecognitionEngineMode.GEMINI_API) {
-                                    Icons.Default.CloudDone
-                                } else {
-                                    Icons.Default.PhoneAndroid
-                                },
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
+                    Box {
+                        FilterChip(
+                            selected = uiState.engineMode != RecognitionEngineMode.OFFLINE_WHISPER,
+                            enabled = !uiState.isRecording && !uiState.isAnalyzing,
+                            onClick = { showEngineMenu = true },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = when (uiState.engineMode) {
+                                        RecognitionEngineMode.GEMINI_API -> Icons.Default.CloudDone
+                                        RecognitionEngineMode.OPENROUTER_API -> Icons.Default.Hub
+                                        RecognitionEngineMode.OFFLINE_WHISPER -> Icons.Default.PhoneAndroid
+                                    },
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            label = {
+                                Text(
+                                    stringResource(
+                                        when (uiState.engineMode) {
+                                            RecognitionEngineMode.GEMINI_API -> R.string.engine_badge_gemini
+                                            RecognitionEngineMode.OPENROUTER_API -> R.string.engine_badge_openrouter
+                                            RecognitionEngineMode.OFFLINE_WHISPER -> R.string.engine_badge_offline
+                                        }
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                            }
+                        )
+                        DropdownMenu(
+                            expanded = showEngineMenu,
+                            onDismissRequest = { showEngineMenu = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.engine_badge_gemini)) },
+                                enabled = uiState.hasGeminiKey,
+                                leadingIcon = { Icon(Icons.Default.CloudDone, contentDescription = null) },
+                                onClick = {
+                                    viewModel.selectEngineMode(RecognitionEngineMode.GEMINI_API)
+                                    showEngineMenu = false
+                                }
                             )
-                        },
-                        label = {
-                            Text(
-                                stringResource(
-                                    if (uiState.engineMode == RecognitionEngineMode.GEMINI_API) {
-                                        R.string.engine_badge_gemini
-                                    } else {
-                                        R.string.engine_badge_offline
-                                    }
-                                ),
-                                style = MaterialTheme.typography.labelSmall
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.engine_badge_openrouter)) },
+                                enabled = uiState.hasOpenRouterKey,
+                                leadingIcon = { Icon(Icons.Default.Hub, contentDescription = null) },
+                                onClick = {
+                                    viewModel.selectEngineMode(RecognitionEngineMode.OPENROUTER_API)
+                                    showEngineMenu = false
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.engine_badge_offline)) },
+                                leadingIcon = { Icon(Icons.Default.PhoneAndroid, contentDescription = null) },
+                                onClick = {
+                                    viewModel.selectEngineMode(RecognitionEngineMode.OFFLINE_WHISPER)
+                                    showEngineMenu = false
+                                }
                             )
                         }
-                    )
+                    }
                     IconButton(
                         enabled = !uiState.isRecording && !uiState.isAnalyzing,
                         onClick = viewModel::openRangeSheet
@@ -610,6 +650,14 @@ fun HifdhScreen(
                                 maxLines = 3
                             )
                         }
+                        if (uiState.openRouterCreditRequired) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = stringResource(R.string.hifdh_openrouter_credit_notice),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFFEF6C00)
+                            )
+                        }
                         if (uiState.geminiFallbackUsed) {
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
@@ -716,16 +764,48 @@ fun HifdhScreen(
                             segmentWords.forEach { word ->
                                 val globalIdx = wordIndexMap[word.id] ?: -1
                                 val isActiveCursor = uiState.isRecording && globalIdx == uiState.cursorIndex
-                                val textColor = when (word.state) {
+                                val baseTextColor = when (word.state) {
                                     WordState.HIDDEN -> Color.Transparent
                                     WordState.CORRECT -> Color(0xFF1B5E20)
                                     WordState.ERROR -> Color(0xFFD32F2F)
                                     WordState.HINT -> Color(0xFFEF6C00)
                                 }
+                                val wordBgModifier = when {
+                                    isActivePlayingAyah || isSelectedForAudio -> ayahHighlightModifier
+                                    word.state == WordState.CORRECT && uiState.tajwidColorsEnabled -> Modifier
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(Color(0xFF2E7D32).copy(alpha = 0.14f))
+                                    word.state == WordState.HINT && uiState.tajwidColorsEnabled -> Modifier
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(Color(0xFFEF6C00).copy(alpha = 0.14f))
+                                    else -> Modifier
+                                }
+                                val defaultRevealedColor = MaterialTheme.colorScheme.onBackground
+                                val displayAnnotated = remember(
+                                    word.textWarsh,
+                                    word.state,
+                                    uiState.tajwidColorsEnabled,
+                                    uiState.isDarkTheme,
+                                    baseTextColor,
+                                    defaultRevealedColor
+                                ) {
+                                    if (uiState.tajwidColorsEnabled &&
+                                        (word.state == WordState.CORRECT || word.state == WordState.HINT)
+                                    ) {
+                                        WarshTajwidHighlighter.colorize(
+                                            text = word.textWarsh,
+                                            defaultColor = if (word.state == WordState.CORRECT) defaultRevealedColor else baseTextColor,
+                                            isDark = uiState.isDarkTheme,
+                                            enabled = true
+                                        )
+                                    } else {
+                                        androidx.compose.ui.text.AnnotatedString(word.textWarsh)
+                                    }
+                                }
 
                                 Box(
                                     modifier = Modifier
-                                        .then(ayahHighlightModifier)
+                                        .then(wordBgModifier)
                                         .padding(horizontal = 3.dp)
                                         .combinedClickable(
                                             enabled = !uiState.isRecording && !uiState.isAnalyzing,
@@ -757,11 +837,11 @@ fun HifdhScreen(
                                         )
                                 ) {
                                     Text(
-                                        text = word.textWarsh,
+                                        text = displayAnnotated,
                                         fontFamily = warshFont,
                                         fontSize = 23.sp,
                                         lineHeight = 40.sp,
-                                        color = textColor,
+                                        color = baseTextColor,
                                         textDecoration = if (word.state == WordState.ERROR) TextDecoration.Underline else TextDecoration.None
                                     )
                                 }

@@ -38,6 +38,8 @@ data class MushafUiState(
     val bookmarks: List<BookmarkItem> = emptyList(),
     val recognitionEngineMode: RecognitionEngineMode = RecognitionEngineMode.OFFLINE_WHISPER,
     val effectiveGeminiApiKey: String = "",
+    val effectiveOpenRouterApiKey: String = "",
+    val tajwidColorsEnabled: Boolean = true,
     val isReady: Boolean = false
 )
 
@@ -68,7 +70,9 @@ class MushafViewModel @Inject constructor(
         prefsRepository.bookmarkedAyahIds,
         _isReady,
         prefsRepository.recognitionEngineMode,
-        prefsRepository.effectiveGeminiApiKey
+        prefsRepository.effectiveGeminiApiKey,
+        prefsRepository.effectiveOpenRouterApiKey,
+        prefsRepository.tajwidColorsEnabled
     ) { values ->
         val initPage = values[0] as Int
         val currPage = values[1] as Int
@@ -82,6 +86,8 @@ class MushafViewModel @Inject constructor(
         val ready = values[6] as Boolean
         val engineMode = values[7] as RecognitionEngineMode
         val apiKey = values[8] as String
+        val openRouterKey = values[9] as String
+        val tajwidEnabled = values[10] as Boolean
 
         val surahMap = surahs.associateBy { it.id }
         val bookmarkAyahs = if (bookmarkIds.isNotEmpty()) {
@@ -105,6 +111,8 @@ class MushafViewModel @Inject constructor(
             bookmarks = bookmarkAyahs,
             recognitionEngineMode = engineMode,
             effectiveGeminiApiKey = apiKey,
+            effectiveOpenRouterApiKey = openRouterKey,
+            tajwidColorsEnabled = tajwidEnabled,
             isReady = ready
         )
     }.stateIn(
@@ -148,12 +156,25 @@ class MushafViewModel @Inject constructor(
         }
     }
 
-    fun selectStartupEngineMode(mode: RecognitionEngineMode, customKey: String? = null) {
+    fun selectStartupEngineMode(
+        mode: RecognitionEngineMode,
+        customGeminiKey: String? = null,
+        customOpenRouterKey: String? = null
+    ) {
         viewModelScope.launch {
-            if (!customKey.isNullOrBlank()) {
-                prefsRepository.setCustomGeminiApiKey(customKey)
+            if (!customGeminiKey.isNullOrBlank()) {
+                prefsRepository.setCustomGeminiApiKey(customGeminiKey)
+            }
+            if (!customOpenRouterKey.isNullOrBlank()) {
+                prefsRepository.setCustomOpenRouterApiKey(customOpenRouterKey)
             }
             prefsRepository.setRecognitionEngineMode(mode)
+        }
+    }
+
+    fun setTajwidColorsEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            prefsRepository.setTajwidColorsEnabled(enabled)
         }
     }
 

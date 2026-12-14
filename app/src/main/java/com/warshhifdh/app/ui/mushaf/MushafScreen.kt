@@ -63,8 +63,10 @@ import com.warshhifdh.app.data.repository.PageContent
 import com.warshhifdh.app.ui.components.AudioPlayerBar
 import com.warshhifdh.app.ui.components.AyahActionBottomSheet
 import com.warshhifdh.app.ui.components.SurahHeaderBanner
+import com.warshhifdh.app.ui.components.TajwidLegendDialog
 import com.warshhifdh.app.ui.components.toArabicIndicDigits
 import com.warshhifdh.app.ui.navigation.IndexBottomSheet
+import com.warshhifdh.app.ui.theme.WarshTajwidHighlighter
 import com.warshhifdh.app.ui.theme.rememberWarshFontFamily
 import kotlinx.coroutines.launch
 
@@ -84,6 +86,7 @@ fun MushafScreen(
 
     var showIndexSheet by remember { mutableStateOf(false) }
     var showThemeMenu by remember { mutableStateOf(false) }
+    var showTajwidLegend by remember { mutableStateOf(false) }
     var selectedAyahForMenu by remember { mutableStateOf<AyahEntity?>(null) }
 
     if (!uiState.isReady) {
@@ -168,6 +171,14 @@ fun MushafScreen(
                                     showThemeMenu = false
                                 }
                             )
+                            HorizontalDivider()
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.tajwid_legend_title)) },
+                                onClick = {
+                                    showThemeMenu = false
+                                    showTajwidLegend = true
+                                }
+                            )
                         }
                     }
                 }
@@ -206,6 +217,8 @@ fun MushafScreen(
                 pageNumber = pageNumber,
                 content = content,
                 warshFont = warshFont,
+                tajwidColorsEnabled = uiState.tajwidColorsEnabled,
+                isDarkTheme = uiState.themeMode == MushafThemeMode.OLED_DARK,
                 bookmarkedAyahIds = uiState.bookmarkedAyahIds,
                 activeAyahId = audioState.activeAyahId,
                 onLongPressAyah = { ayah -> selectedAyahForMenu = ayah },
@@ -246,6 +259,15 @@ fun MushafScreen(
             onDismiss = { selectedAyahForMenu = null }
         )
     }
+
+    if (showTajwidLegend) {
+        TajwidLegendDialog(
+            enabled = uiState.tajwidColorsEnabled,
+            isDark = uiState.themeMode == MushafThemeMode.OLED_DARK,
+            onToggleEnabled = viewModel::setTajwidColorsEnabled,
+            onDismiss = { showTajwidLegend = false }
+        )
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
@@ -254,6 +276,8 @@ private fun MushafPageView(
     pageNumber: Int,
     content: PageContent?,
     warshFont: FontFamily,
+    tajwidColorsEnabled: Boolean,
+    isDarkTheme: Boolean,
     bookmarkedAyahIds: Set<Int>,
     activeAyahId: Int?,
     onLongPressAyah: (AyahEntity) -> Unit,
@@ -350,17 +374,28 @@ private fun MushafPageView(
                     val isBookmarked = bookmarkedAyahIds.contains(ayahId)
                     val isActiveAudio = activeAyahId == ayahId
                     val endsAyah = segmentWords.any { it.id == lastWordIdByAyah[ayahId] }
-                    val segmentText = buildString {
-                        append(segmentWords.joinToString(" ") { it.textWarsh })
-                        if (endsAyah && ayah != null) {
-                            append(" ﴿")
-                            append(toArabicIndicDigits(ayah.ayahNumber))
-                            append("﴾")
-                        }
+                    val wordsText = segmentWords.joinToString(" ") { it.textWarsh }
+                    val ayahSuffix = if (endsAyah && ayah != null) {
+                        " ﴿${toArabicIndicDigits(ayah.ayahNumber)}﴾ "
+                    } else {
+                        " "
+                    }
+                    val defaultTextColor = MaterialTheme.colorScheme.onBackground
+                    val styledWords = remember(wordsText, tajwidColorsEnabled, isDarkTheme, defaultTextColor) {
+                        WarshTajwidHighlighter.colorize(
+                            text = wordsText,
+                            defaultColor = defaultTextColor,
+                            isDark = isDarkTheme,
+                            enabled = tajwidColorsEnabled
+                        )
+                    }
+                    val fullSegmentAnnotated = androidx.compose.ui.text.buildAnnotatedString {
+                        append(styledWords)
+                        append(ayahSuffix)
                     }
 
                     Text(
-                        text = "$segmentText ",
+                        text = fullSegmentAnnotated,
                         fontFamily = warshFont,
                         fontSize = 23.sp,
                         lineHeight = 40.sp,

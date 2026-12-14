@@ -9,6 +9,7 @@ import com.warshhifdh.app.data.local.entity.AyahEntity
 import com.warshhifdh.app.data.local.entity.SurahEntity
 import com.warshhifdh.app.data.repository.HifdhRangeContent
 import com.warshhifdh.app.data.repository.HifdhRepository
+import com.warshhifdh.app.data.repository.MushafThemeMode
 import com.warshhifdh.app.data.repository.QuranRepository
 import com.warshhifdh.app.data.repository.RecognitionEngineMode
 import com.warshhifdh.app.data.repository.UserPreferencesRepository
@@ -19,7 +20,10 @@ import com.warshhifdh.app.domain.model.HifdhRangeSpec
 import com.warshhifdh.app.domain.model.HifdhWordItem
 import com.warshhifdh.app.domain.model.WordState
 import com.warshhifdh.app.speech.GeminiCallResult
+import com.warshhifdh.app.speech.GeminiRecitationAnalysis
 import com.warshhifdh.app.speech.GeminiSpeechClient
+import com.warshhifdh.app.speech.OpenRouterAnalysisResult
+import com.warshhifdh.app.speech.OpenRouterSpeechClient
 import com.warshhifdh.app.speech.SpeechChunk
 import com.warshhifdh.app.speech.TasmiiPlayer
 import com.warshhifdh.app.speech.VoicePipeline
@@ -60,8 +64,12 @@ data class HifdhUiState(
     val hasConfirmedRange: Boolean = false,
     val engineMode: RecognitionEngineMode = RecognitionEngineMode.OFFLINE_WHISPER,
     val hasGeminiKey: Boolean = false,
+    val hasOpenRouterKey: Boolean = false,
+    val tajwidColorsEnabled: Boolean = true,
+    val isDarkTheme: Boolean = false,
     val geminiFeedback: String = "",
     val geminiFallbackUsed: Boolean = false,
+    val openRouterCreditRequired: Boolean = false,
     val surahNames: List<String> = emptyList(),
     val surahsById: Map<Int, SurahEntity> = emptyMap(),
     val allSurahs: List<SurahEntity> = emptyList(),
@@ -99,6 +107,7 @@ class HifdhViewModel @Inject constructor(
     private val prefsRepository: UserPreferencesRepository,
     private val voicePipeline: VoicePipeline,
     private val geminiSpeechClient: GeminiSpeechClient,
+    private val openRouterSpeechClient: OpenRouterSpeechClient,
     private val tasmiiPlayer: TasmiiPlayer,
     private val audioPlayerManager: AudioPlayerManager
 ) : ViewModel() {
@@ -114,6 +123,7 @@ class HifdhViewModel @Inject constructor(
     val hapticErrorEvent: SharedFlow<Unit> = _hapticErrorEvent.asSharedFlow()
 
     private var currentGeminiApiKey: String = ""
+    private var currentOpenRouterApiKey: String = ""
     private var recordingJob: Job? = null
     private var liveAnalyzerJob: Job? = null
     private var speechChannel: Channel<SpeechChunk>? = null
@@ -128,32 +138,37 @@ class HifdhViewModel @Inject constructor(
         viewModelScope.launch {
             combine(
                 prefsRepository.recognitionEngineMode,
-                prefsRepository.effectiveGeminiApiKey
-            ) { mode, key -> mode to key }.collect { (mode, key) ->
-                currentGeminiApiKey = key
+                prefsRepository.effectiveGeminiApiKey,
+                prefsRepository.effectiveOpenRouterApiKey,
+                prefsRepository.tajwidColorsEnabled,
+                prefsRepository.themeMode
+            ) { mode, geminiKey, orKey, tajwidEnabled, theme ->
+                currentGeminiApiKey = geminiKey
+                currentOpenRouterApiKey = orKey
                 _uiState.update {
                     it.copy(
                         engineMode = mode,
-                        hasGeminiKey = key.isNotBlank()
+                        hasGeminiKey = geminiKey.isNotBlank(),
+                        hasOpenRouterKey = orKey.isNotBlank(),
+                        tajwidColorsEnabled = tajwidEnabled,
+                        isDarkTheme = theme == MushafThemeMode.OLED_DARK
                     )
                 }
-            }
+            }.collect {}
         }
     }
 
-    fun toggleEngineMode() {
+    fun selectEngineMode(mode: RecognitionEngineMode) {
         if (_uiState.value.isRecording || _uiState.value.isAnalyzing) return
-        val current = _uiState.value.engineMode
-        val next = if (current == RecognitionEngineMode.GEMINI_API) {
-            RecognitionEngineMode.OFFLINE_WHISPER
-        } else if (currentGeminiApiKey.isNotBlank()) {
-            RecognitionEngineMode.GEMINI_API
-        } else {
-            RecognitionEngineMode.OFFLINE_WHISPER
+        val resolvedMode = when (mode) {
+            RecognitionEngineMode.GEMINI_API -> if (currentGeminiApiKey.isNotBlank()) mode else RecognitionEngineMode.OFFLINE_WHISPER
+            RecognitionEngineMode.OPENROUTER_API -> if (currentOpenRouterApiKey.isNotBlank()) mode else RecognitionEngineMode.OFFLINE_WHISPER
+            RecognitionEngineMode.OFFLINE_WHISPER -> mode
         }
         viewModelScope.launch {
-            prefsRepository.setRecognitionEngineMode(next)
-            if (next == RecognitionEngineMode.OFFLINE_WHISPER && voicePipeline.isModelAvailable()) {
+            prefsRepository.setRecognitionEngineMode(resolvedMode)
+            _uiState.update { it.copy(openRouterCreditRequired = false, geminiFallbackUsed = false) }
+            if (resolvedMode == RecognitionEngineMode.OFFLINE_WHISPER && voicePipeline.isModelAvailable()) {
                 launch(Dispatchers.IO) { voicePipeline.prepareModel() }
             }
         }
@@ -227,6 +242,7 @@ class HifdhViewModel @Inject constructor(
                     hasConfirmedRange = confirmed,
                     geminiFeedback = "",
                     geminiFallbackUsed = false,
+                    openRouterCreditRequired = false,
                     surahNames = content.surahNames,
                     surahsById = content.surahsById,
                     allSurahs = allSurahs,
@@ -307,6 +323,7 @@ class HifdhViewModel @Inject constructor(
                 processedChunksCount = 0,
                 geminiFeedback = "",
                 geminiFallbackUsed = false,
+                openRouterCreditRequired = false,
                 lastTranscript = "",
                 noSpeechDetected = false,
                 lastAccuracyPct = null,
@@ -403,7 +420,8 @@ class HifdhViewModel @Inject constructor(
         }
 
         val activeEngineMode = _uiState.value.engineMode
-        val apiKey = currentGeminiApiKey
+        val geminiKey = currentGeminiApiKey
+        val openRouterKey = currentOpenRouterApiKey
 
         speechChannel?.close()
         val channel = Channel<SpeechChunk>(Channel.UNLIMITED)
@@ -411,15 +429,43 @@ class HifdhViewModel @Inject constructor(
 
         liveAnalyzerJob?.cancel()
         liveAnalyzerJob = viewModelScope.launch(Dispatchers.Default) {
+            var openRouterAudioBlocked = false
             if (activeEngineMode == RecognitionEngineMode.OFFLINE_WHISPER && voicePipeline.isModelAvailable()) {
                 voicePipeline.prepareModel()
             }
             for (chunk in channel) {
                 val contextPrompt = buildContextPrompt()
-                val rawTranscript = if (activeEngineMode == RecognitionEngineMode.GEMINI_API && apiKey.isNotBlank()) {
-                    geminiSpeechClient.transcribeChunk(chunk.samples, apiKey, contextPrompt)
-                } else {
-                    voicePipeline.transcribeChunk(chunk.samples, contextPrompt)
+                val rawTranscript = when (activeEngineMode) {
+                    RecognitionEngineMode.GEMINI_API -> {
+                        if (geminiKey.isNotBlank()) {
+                            geminiSpeechClient.transcribeChunk(chunk.samples, geminiKey, contextPrompt)
+                        } else {
+                            voicePipeline.transcribeChunk(chunk.samples, contextPrompt)
+                        }
+                    }
+                    RecognitionEngineMode.OPENROUTER_API -> {
+                        if (!openRouterAudioBlocked && openRouterKey.isNotBlank()) {
+                            val orRes = openRouterSpeechClient.transcribeChunk(chunk.samples, openRouterKey, contextPrompt)
+                            if (orRes.paymentRequired) {
+                                openRouterAudioBlocked = true
+                                _uiState.update { it.copy(openRouterCreditRequired = true) }
+                                if (voicePipeline.isModelAvailable() && voicePipeline.prepareModel()) {
+                                    voicePipeline.transcribeChunk(chunk.samples, contextPrompt)
+                                } else {
+                                    ""
+                                }
+                            } else {
+                                orRes.transcript
+                            }
+                        } else if (voicePipeline.isModelAvailable() && voicePipeline.prepareModel()) {
+                            voicePipeline.transcribeChunk(chunk.samples, contextPrompt)
+                        } else {
+                            ""
+                        }
+                    }
+                    RecognitionEngineMode.OFFLINE_WHISPER -> {
+                        voicePipeline.transcribeChunk(chunk.samples, contextPrompt)
+                    }
                 }
                 if (rawTranscript.isBlank()) continue
 
@@ -488,6 +534,7 @@ class HifdhViewModel @Inject constructor(
                     audioSelectMode = false,
                     geminiFeedback = "",
                     geminiFallbackUsed = false,
+                    openRouterCreditRequired = false,
                     noSpeechDetected = false,
                     processedChunksCount = if (shouldAppend) it.processedChunksCount else 0,
                     lastTranscript = if (shouldAppend) it.lastTranscript else ""
@@ -742,6 +789,7 @@ class HifdhViewModel @Inject constructor(
             val analysisStartMs = System.currentTimeMillis()
             val file = voicePipeline.getRecordingFile()
             val wasRecordingOrPaused = _uiState.value.isRecording || _uiState.value.isPaused
+            val activeMode = _uiState.value.engineMode
 
             _uiState.update {
                 it.copy(
@@ -758,69 +806,55 @@ class HifdhViewModel @Inject constructor(
             recordingJob = null
 
             speechChannel?.close()
-            liveAnalyzerJob?.join()
+            if (activeMode == RecognitionEngineMode.OFFLINE_WHISPER) {
+                // En mode local, attendre la fin du petit reliquat en file pour éviter de relire tout le WAV
+                liveAnalyzerJob?.join()
+            } else {
+                // En mode cloud (Gemini / OpenRouter), annuler de suite les requêtes live résiduelles pour ne pas bloquer l'analyse finale
+                liveAnalyzerJob?.cancel()
+            }
             speechChannel = null
             liveAnalyzerJob = null
 
             val hasFile = file.exists() && file.length() > 44L
             _uiState.update { it.copy(hasRecording = hasFile) }
 
-            val activeMode = _uiState.value.engineMode
-            val apiKey = currentGeminiApiKey
-
-            if (hasFile && activeMode == RecognitionEngineMode.GEMINI_API && apiKey.isNotBlank()) {
+            if (hasFile && activeMode == RecognitionEngineMode.GEMINI_API && currentGeminiApiKey.isNotBlank()) {
                 val current = _uiState.value
                 when (
                     val res = geminiSpeechClient.analyzeFullRecitation(
                         wavFile = file,
                         expectedWords = current.words,
                         precisionPct = current.matchingPrecisionPct,
-                        apiKey = apiKey
+                        apiKey = currentGeminiApiKey
                     )
                 ) {
                     is GeminiCallResult.Success -> {
-                        val analysis = res.data
-                        if (analysis.lastEvaluatedIndex < 0 && analysis.transcript.isBlank()) {
-                            _uiState.update {
-                                it.copy(isAnalyzing = false, noSpeechDetected = true, lastTranscript = "")
-                            }
-                            finalizeAndPersistSummary(analysisStartMs, analysis.feedbackAr)
-                        } else {
-                            val mergedWords = current.words.mapIndexed { idx, existing ->
-                                when {
-                                    dismissedWordIds.contains(existing.id) ->
-                                        existing.copy(state = WordState.CORRECT, errorReason = null)
-                                    idx > analysis.lastEvaluatedIndex ->
-                                        if (existing.state == WordState.HINT) existing else existing.copy(state = WordState.HIDDEN, errorReason = null)
-                                    analysis.errorsByIndex.containsKey(idx) ->
-                                        existing.copy(state = WordState.ERROR, errorReason = analysis.errorsByIndex[idx])
-                                    else ->
-                                        existing.copy(state = WordState.CORRECT, errorReason = null)
-                                }
-                            }
-                            if (analysis.errorsByIndex.isNotEmpty()) {
-                                _hapticErrorEvent.tryEmit(Unit)
-                            }
-                            val transcript = analysis.transcript.ifBlank {
-                                committedChunkTexts.joinToString(" ").trim()
-                            }
-                            _uiState.update {
-                                it.copy(
-                                    words = mergedWords,
-                                    correctWordsCount = mergedWords.count { w -> w.state == WordState.CORRECT },
-                                    lastTranscript = transcript,
-                                    geminiFeedback = analysis.feedbackAr,
-                                    geminiFallbackUsed = false,
-                                    isAnalyzing = false,
-                                    noSpeechDetected = false
-                                )
-                            }
-                            finalizeAndPersistSummary(analysisStartMs, analysis.feedbackAr)
-                        }
+                        applyCloudAnalysis(res.data, analysisStartMs, openDialogAfter = false)
                         return@launch
                     }
                     is GeminiCallResult.Failure -> {
-                        // Repli automatique sur l'alignement local si Gemini est indisponible
+                        _uiState.update { it.copy(geminiFallbackUsed = true) }
+                    }
+                }
+            } else if (hasFile && activeMode == RecognitionEngineMode.OPENROUTER_API && currentOpenRouterApiKey.isNotBlank()) {
+                val current = _uiState.value
+                when (
+                    val res = openRouterSpeechClient.analyzeFullRecitation(
+                        wavFile = file,
+                        expectedWords = current.words,
+                        precisionPct = current.matchingPrecisionPct,
+                        apiKey = currentOpenRouterApiKey
+                    )
+                ) {
+                    is OpenRouterAnalysisResult.Success -> {
+                        applyCloudAnalysis(res.data, analysisStartMs, openDialogAfter = false)
+                        return@launch
+                    }
+                    is OpenRouterAnalysisResult.PaymentRequired -> {
+                        _uiState.update { it.copy(openRouterCreditRequired = true) }
+                    }
+                    is OpenRouterAnalysisResult.Failure -> {
                         _uiState.update { it.copy(geminiFallbackUsed = true) }
                     }
                 }
@@ -856,6 +890,52 @@ class HifdhViewModel @Inject constructor(
         }
     }
 
+    private suspend fun applyCloudAnalysis(
+        analysis: GeminiRecitationAnalysis,
+        analysisStartMs: Long,
+        openDialogAfter: Boolean
+    ) {
+        val current = _uiState.value
+        if (analysis.lastEvaluatedIndex < 0 && analysis.transcript.isBlank()) {
+            _uiState.update {
+                it.copy(isAnalyzing = false, noSpeechDetected = true, lastTranscript = "")
+            }
+            finalizeAndPersistSummary(analysisStartMs, analysis.feedbackAr, openDialogAfter)
+            return
+        }
+
+        val mergedWords = current.words.mapIndexed { idx, existing ->
+            when {
+                dismissedWordIds.contains(existing.id) ->
+                    existing.copy(state = WordState.CORRECT, errorReason = null)
+                idx > analysis.lastEvaluatedIndex ->
+                    if (existing.state == WordState.HINT) existing else existing.copy(state = WordState.HIDDEN, errorReason = null)
+                analysis.errorsByIndex.containsKey(idx) ->
+                    existing.copy(state = WordState.ERROR, errorReason = analysis.errorsByIndex[idx])
+                else ->
+                    existing.copy(state = WordState.CORRECT, errorReason = null)
+            }
+        }
+        if (analysis.errorsByIndex.isNotEmpty()) {
+            _hapticErrorEvent.tryEmit(Unit)
+        }
+        val transcript = analysis.transcript.ifBlank {
+            committedChunkTexts.joinToString(" ").trim()
+        }
+        _uiState.update {
+            it.copy(
+                words = mergedWords,
+                correctWordsCount = mergedWords.count { w -> w.state == WordState.CORRECT },
+                lastTranscript = transcript,
+                geminiFeedback = analysis.feedbackAr,
+                geminiFallbackUsed = false,
+                isAnalyzing = false,
+                noSpeechDetected = false
+            )
+        }
+        finalizeAndPersistSummary(analysisStartMs, analysis.feedbackAr, openDialogAfter)
+    }
+
     fun reanalyzeFullRecording() {
         if (_uiState.value.isAnalyzing || !_uiState.value.hasConfirmedRange) return
         val file = voicePipeline.getRecordingFile()
@@ -866,36 +946,30 @@ class HifdhViewModel @Inject constructor(
             _uiState.update {
                 it.copy(isAnalyzing = true, showSummaryDialog = false, noSpeechDetected = false)
             }
-            if (_uiState.value.engineMode == RecognitionEngineMode.GEMINI_API && currentGeminiApiKey.isNotBlank()) {
-                val current = _uiState.value
+            val activeMode = _uiState.value.engineMode
+            if (activeMode == RecognitionEngineMode.GEMINI_API && currentGeminiApiKey.isNotBlank()) {
                 val res = geminiSpeechClient.analyzeFullRecitation(
                     wavFile = file,
-                    expectedWords = current.words,
-                    precisionPct = current.matchingPrecisionPct,
+                    expectedWords = _uiState.value.words,
+                    precisionPct = _uiState.value.matchingPrecisionPct,
                     apiKey = currentGeminiApiKey
                 )
                 if (res is GeminiCallResult.Success) {
-                    val analysis = res.data
-                    val mergedWords = current.words.mapIndexed { idx, existing ->
-                        when {
-                            dismissedWordIds.contains(existing.id) -> existing.copy(state = WordState.CORRECT, errorReason = null)
-                            idx > analysis.lastEvaluatedIndex -> if (existing.state == WordState.HINT) existing else existing.copy(state = WordState.HIDDEN, errorReason = null)
-                            analysis.errorsByIndex.containsKey(idx) -> existing.copy(state = WordState.ERROR, errorReason = analysis.errorsByIndex[idx])
-                            else -> existing.copy(state = WordState.CORRECT, errorReason = null)
-                        }
-                    }
-                    _uiState.update {
-                        it.copy(
-                            words = mergedWords,
-                            correctWordsCount = mergedWords.count { w -> w.state == WordState.CORRECT },
-                            lastTranscript = analysis.transcript.ifBlank { it.lastTranscript },
-                            geminiFeedback = analysis.feedbackAr,
-                            geminiFallbackUsed = false,
-                            isAnalyzing = false
-                        )
-                    }
-                    finalizeAndPersistSummary(analysisStartMs, analysis.feedbackAr, openDialogAfter = true)
+                    applyCloudAnalysis(res.data, analysisStartMs, openDialogAfter = true)
                     return@launch
+                }
+            } else if (activeMode == RecognitionEngineMode.OPENROUTER_API && currentOpenRouterApiKey.isNotBlank()) {
+                val res = openRouterSpeechClient.analyzeFullRecitation(
+                    wavFile = file,
+                    expectedWords = _uiState.value.words,
+                    precisionPct = _uiState.value.matchingPrecisionPct,
+                    apiKey = currentOpenRouterApiKey
+                )
+                if (res is OpenRouterAnalysisResult.Success) {
+                    applyCloudAnalysis(res.data, analysisStartMs, openDialogAfter = true)
+                    return@launch
+                } else if (res is OpenRouterAnalysisResult.PaymentRequired) {
+                    _uiState.update { it.copy(openRouterCreditRequired = true) }
                 }
             }
 
@@ -915,6 +989,7 @@ class HifdhViewModel @Inject constructor(
         openDialogAfter: Boolean = false
     ) {
         val current = _uiState.value
+        var feedback = current.geminiFeedback
         if (effectiveTranscript.isBlank()) {
             _uiState.update {
                 it.copy(isAnalyzing = false, noSpeechDetected = true, lastTranscript = "")
@@ -932,17 +1007,29 @@ class HifdhViewModel @Inject constructor(
                     else -> newWord
                 }
             }
+            if (current.engineMode == RecognitionEngineMode.OPENROUTER_API &&
+                current.openRouterCreditRequired &&
+                currentOpenRouterApiKey.isNotBlank()
+            ) {
+                feedback = openRouterSpeechClient.evaluateTranscriptFeedback(
+                    transcript = effectiveTranscript,
+                    expectedWords = current.words,
+                    lastEvaluatedIndex = (aligned.nextCursorIndex - 1).coerceAtLeast(0),
+                    apiKey = currentOpenRouterApiKey
+                )
+            }
             _uiState.update {
                 it.copy(
                     words = mergedWords,
                     correctWordsCount = mergedWords.count { w -> w.state == WordState.CORRECT },
                     lastTranscript = effectiveTranscript,
+                    geminiFeedback = feedback,
                     isAnalyzing = false,
                     noSpeechDetected = false
                 )
             }
         }
-        finalizeAndPersistSummary(analysisStartMs, _uiState.value.geminiFeedback, openDialogAfter)
+        finalizeAndPersistSummary(analysisStartMs, feedback, openDialogAfter)
     }
 
     private suspend fun finalizeAndPersistSummary(

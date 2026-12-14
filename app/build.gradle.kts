@@ -15,6 +15,9 @@ val localProps = Properties().apply {
 val defaultGeminiApiKey = (localProps.getProperty("GEMINI_API_KEY") ?: "")
     .replace("\\", "\\\\")
     .replace("\"", "\\\"")
+val defaultOpenRouterApiKey = (localProps.getProperty("OPENROUTER_API_KEY") ?: "")
+    .replace("\\", "\\\\")
+    .replace("\"", "\\\"")
 
 android {
     namespace = "com.warshhifdh.app"
@@ -41,6 +44,7 @@ android {
         }
 
         buildConfigField("String", "DEFAULT_GEMINI_API_KEY", "\"$defaultGeminiApiKey\"")
+        buildConfigField("String", "DEFAULT_OPENROUTER_API_KEY", "\"$defaultOpenRouterApiKey\"")
     }
 
     externalNativeBuild {

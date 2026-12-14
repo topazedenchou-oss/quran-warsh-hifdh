@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material3.AssistChip
@@ -49,13 +50,19 @@ import com.warshhifdh.app.ui.components.IslamicHilalIcon
 @Composable
 fun StartupModeScreen(
     lastMode: RecognitionEngineMode,
-    effectiveApiKey: String,
+    effectiveGeminiApiKey: String,
+    effectiveOpenRouterApiKey: String,
     onSelectGemini: (customKeyOrBlank: String) -> Unit,
+    onSelectOpenRouter: (customKeyOrBlank: String) -> Unit,
     onSelectOffline: () -> Unit
 ) {
-    var showKeyEditor by remember { mutableStateOf(false) }
-    var editedKey by remember(effectiveApiKey) { mutableStateOf(effectiveApiKey) }
-    val hasValidKey = editedKey.trim().isNotEmpty() || effectiveApiKey.trim().isNotEmpty()
+    var showGeminiKeyEditor by remember { mutableStateOf(false) }
+    var editedGeminiKey by remember(effectiveGeminiApiKey) { mutableStateOf(effectiveGeminiApiKey) }
+    val hasValidGeminiKey = editedGeminiKey.trim().isNotEmpty() || effectiveGeminiApiKey.trim().isNotEmpty()
+
+    var showOrKeyEditor by remember { mutableStateOf(false) }
+    var editedOrKey by remember(effectiveOpenRouterApiKey) { mutableStateOf(effectiveOpenRouterApiKey) }
+    val hasValidOrKey = editedOrKey.trim().isNotEmpty() || effectiveOpenRouterApiKey.trim().isNotEmpty()
 
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -65,16 +72,14 @@ fun StartupModeScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 28.dp),
+                .padding(horizontal = 20.dp, vertical = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Spacer(modifier = Modifier.height(8.dp))
-
             IslamicHilalIcon(
                 color = MaterialTheme.colorScheme.primary,
                 mirrored = false,
-                modifier = Modifier.size(48.dp)
+                modifier = Modifier.size(44.dp)
             )
 
             Text(
@@ -98,28 +103,24 @@ fun StartupModeScreen(
                 textAlign = TextAlign.Center
             )
 
-            Spacer(modifier = Modifier.height(4.dp))
-
             // Carte 1 : Mode Gemini API
-            val geminiSelectedPreviously = lastMode == RecognitionEngineMode.GEMINI_API
+            val geminiPrev = lastMode == RecognitionEngineMode.GEMINI_API
             Card(
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
                 ),
                 border = BorderStroke(
-                    width = if (geminiSelectedPreviously) 2.dp else 1.dp,
-                    color = MaterialTheme.colorScheme.primary.copy(
-                        alpha = if (geminiSelectedPreviously) 0.9f else 0.35f
-                    )
+                    width = if (geminiPrev) 2.dp else 1.dp,
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = if (geminiPrev) 0.9f else 0.35f)
                 ),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -127,11 +128,7 @@ fun StartupModeScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Default.CloudDone,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
-                            )
+                            Icon(Icons.Default.CloudDone, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = stringResource(R.string.startup_gemini_title),
@@ -139,46 +136,34 @@ fun StartupModeScreen(
                                 fontWeight = FontWeight.Bold
                             )
                         }
-                        if (geminiSelectedPreviously) {
-                            AssistChip(
-                                onClick = {},
-                                label = { Text(stringResource(R.string.startup_last_used)) }
-                            )
+                        if (geminiPrev) {
+                            AssistChip(onClick = {}, label = { Text(stringResource(R.string.startup_last_used)) })
                         }
                     }
 
-                    Text(
-                        text = stringResource(R.string.startup_gemini_desc),
-                        style = MaterialTheme.typography.bodyMedium
-                    )
+                    Text(text = stringResource(R.string.startup_gemini_desc), style = MaterialTheme.typography.bodySmall)
 
                     Text(
-                        text = if (hasValidKey) {
+                        text = if (hasValidGeminiKey) {
                             stringResource(R.string.startup_gemini_key_ready, "501031097823")
                         } else {
                             stringResource(R.string.startup_gemini_key_missing)
                         },
                         style = MaterialTheme.typography.labelMedium,
-                        color = if (hasValidKey) Color(0xFF1B5E20) else Color(0xFFC62828),
+                        color = if (hasValidGeminiKey) Color(0xFF1B5E20) else Color(0xFFC62828),
                         fontWeight = FontWeight.SemiBold
                     )
 
-                    TextButton(
-                        onClick = { showKeyEditor = !showKeyEditor }
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Key,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
+                    TextButton(onClick = { showGeminiKeyEditor = !showGeminiKeyEditor }) {
+                        Icon(Icons.Default.Key, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(stringResource(R.string.startup_gemini_edit_key))
                     }
 
-                    if (showKeyEditor || !hasValidKey) {
+                    if (showGeminiKeyEditor || !hasValidGeminiKey) {
                         OutlinedTextField(
-                            value = editedKey,
-                            onValueChange = { editedKey = it },
+                            value = editedGeminiKey,
+                            onValueChange = { editedGeminiKey = it },
                             label = { Text(stringResource(R.string.startup_gemini_key_label)) },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
@@ -186,10 +171,10 @@ fun StartupModeScreen(
                     }
 
                     Button(
-                        enabled = hasValidKey,
+                        enabled = hasValidGeminiKey,
                         onClick = {
-                            val keyToSave = if (editedKey.trim() != effectiveApiKey.trim()) {
-                                editedKey.trim()
+                            val keyToSave = if (editedGeminiKey.trim() != effectiveGeminiApiKey.trim()) {
+                                editedGeminiKey.trim()
                             } else {
                                 ""
                             }
@@ -202,25 +187,24 @@ fun StartupModeScreen(
                 }
             }
 
-            // Carte 2 : Mode Offline Whisper
-            val offlineSelectedPreviously = lastMode == RecognitionEngineMode.OFFLINE_WHISPER
-            OutlinedCard(
+            // Carte 2 : Mode OpenRouter (3e moteur)
+            val openRouterPrev = lastMode == RecognitionEngineMode.OPENROUTER_API
+            Card(
                 shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.4f)
+                ),
                 border = BorderStroke(
-                    width = if (offlineSelectedPreviously) 2.dp else 1.dp,
-                    color = if (offlineSelectedPreviously) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.outlineVariant
-                    }
+                    width = if (openRouterPrev) 2.dp else 1.dp,
+                    color = MaterialTheme.colorScheme.secondary.copy(alpha = if (openRouterPrev) 0.9f else 0.35f)
                 ),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -228,11 +212,88 @@ fun StartupModeScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Default.PhoneAndroid,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.secondary
+                            Icon(Icons.Default.Hub, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = stringResource(R.string.startup_openrouter_title),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
                             )
+                        }
+                        if (openRouterPrev) {
+                            AssistChip(onClick = {}, label = { Text(stringResource(R.string.startup_last_used)) })
+                        }
+                    }
+
+                    Text(text = stringResource(R.string.startup_openrouter_desc), style = MaterialTheme.typography.bodySmall)
+
+                    Text(
+                        text = if (hasValidOrKey) {
+                            stringResource(R.string.startup_openrouter_key_ready)
+                        } else {
+                            stringResource(R.string.startup_openrouter_key_missing)
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (hasValidOrKey) Color(0xFF1B5E20) else Color(0xFFC62828),
+                        fontWeight = FontWeight.SemiBold
+                    )
+
+                    TextButton(onClick = { showOrKeyEditor = !showOrKeyEditor }) {
+                        Icon(Icons.Default.Key, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(stringResource(R.string.startup_openrouter_edit_key))
+                    }
+
+                    if (showOrKeyEditor || !hasValidOrKey) {
+                        OutlinedTextField(
+                            value = editedOrKey,
+                            onValueChange = { editedOrKey = it },
+                            label = { Text(stringResource(R.string.startup_openrouter_key_label)) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+
+                    FilledTonalButton(
+                        enabled = hasValidOrKey,
+                        onClick = {
+                            val keyToSave = if (editedOrKey.trim() != effectiveOpenRouterApiKey.trim()) {
+                                editedOrKey.trim()
+                            } else {
+                                ""
+                            }
+                            onSelectOpenRouter(keyToSave)
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(stringResource(R.string.startup_enter_openrouter))
+                    }
+                }
+            }
+
+            // Carte 3 : Mode Offline Whisper
+            val offlinePrev = lastMode == RecognitionEngineMode.OFFLINE_WHISPER
+            OutlinedCard(
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(
+                    width = if (offlinePrev) 2.dp else 1.dp,
+                    color = if (offlinePrev) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                ),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.PhoneAndroid, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary)
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = stringResource(R.string.startup_offline_title),
@@ -240,18 +301,12 @@ fun StartupModeScreen(
                                 fontWeight = FontWeight.Bold
                             )
                         }
-                        if (offlineSelectedPreviously) {
-                            AssistChip(
-                                onClick = {},
-                                label = { Text(stringResource(R.string.startup_last_used)) }
-                            )
+                        if (offlinePrev) {
+                            AssistChip(onClick = {}, label = { Text(stringResource(R.string.startup_last_used)) })
                         }
                     }
 
-                    Text(
-                        text = stringResource(R.string.startup_offline_desc),
-                        style = MaterialTheme.typography.bodyMedium
-                    )
+                    Text(text = stringResource(R.string.startup_offline_desc), style = MaterialTheme.typography.bodySmall)
 
                     FilledTonalButton(
                         onClick = onSelectOffline,

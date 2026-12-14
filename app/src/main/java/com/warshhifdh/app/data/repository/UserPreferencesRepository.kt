@@ -3,6 +3,7 @@ package com.warshhifdh.app.data.repository
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -25,7 +26,8 @@ enum class MushafThemeMode {
 
 enum class RecognitionEngineMode {
     OFFLINE_WHISPER,
-    GEMINI_API
+    GEMINI_API,
+    OPENROUTER_API
 }
 
 @Singleton
@@ -38,6 +40,8 @@ class UserPreferencesRepository @Inject constructor(
         val BOOKMARKED_AYAHS = stringSetPreferencesKey("bookmarked_ayahs")
         val RECOGNITION_ENGINE_MODE = stringPreferencesKey("recognition_engine_mode")
         val CUSTOM_GEMINI_API_KEY = stringPreferencesKey("custom_gemini_api_key")
+        val CUSTOM_OPENROUTER_API_KEY = stringPreferencesKey("custom_openrouter_api_key")
+        val TAJWID_COLORS_ENABLED = booleanPreferencesKey("tajwid_colors_enabled")
     }
 
     val lastPage: Flow<Int> = context.dataStore.data.map { prefs ->
@@ -62,6 +66,15 @@ class UserPreferencesRepository @Inject constructor(
     val effectiveGeminiApiKey: Flow<String> = context.dataStore.data.map { prefs ->
         val custom = prefs[Keys.CUSTOM_GEMINI_API_KEY]?.trim().orEmpty()
         custom.ifBlank { BuildConfig.DEFAULT_GEMINI_API_KEY.trim() }
+    }
+
+    val effectiveOpenRouterApiKey: Flow<String> = context.dataStore.data.map { prefs ->
+        val custom = prefs[Keys.CUSTOM_OPENROUTER_API_KEY]?.trim().orEmpty()
+        custom.ifBlank { BuildConfig.DEFAULT_OPENROUTER_API_KEY.trim() }
+    }
+
+    val tajwidColorsEnabled: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[Keys.TAJWID_COLORS_ENABLED] ?: true
     }
 
     suspend fun setLastPage(pageNumber: Int) {
@@ -90,6 +103,23 @@ class UserPreferencesRepository @Inject constructor(
             } else {
                 prefs[Keys.CUSTOM_GEMINI_API_KEY] = trimmed
             }
+        }
+    }
+
+    suspend fun setCustomOpenRouterApiKey(apiKey: String) {
+        context.dataStore.edit { prefs ->
+            val trimmed = apiKey.trim()
+            if (trimmed.isBlank()) {
+                prefs.remove(Keys.CUSTOM_OPENROUTER_API_KEY)
+            } else {
+                prefs[Keys.CUSTOM_OPENROUTER_API_KEY] = trimmed
+            }
+        }
+    }
+
+    suspend fun setTajwidColorsEnabled(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.TAJWID_COLORS_ENABLED] = enabled
         }
     }
 

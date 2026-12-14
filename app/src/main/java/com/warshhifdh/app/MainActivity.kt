@@ -53,11 +53,19 @@ class MainActivity : ComponentActivity() {
                         !hasSelectedLaunchMode -> {
                             StartupModeScreen(
                                 lastMode = uiState.recognitionEngineMode,
-                                effectiveApiKey = uiState.effectiveGeminiApiKey,
+                                effectiveGeminiApiKey = uiState.effectiveGeminiApiKey,
+                                effectiveOpenRouterApiKey = uiState.effectiveOpenRouterApiKey,
                                 onSelectGemini = { customKey ->
                                     mushafViewModel.selectStartupEngineMode(
                                         mode = RecognitionEngineMode.GEMINI_API,
-                                        customKey = customKey.ifBlank { null }
+                                        customGeminiKey = customKey.ifBlank { null }
+                                    )
+                                    hasSelectedLaunchMode = true
+                                },
+                                onSelectOpenRouter = { customKey ->
+                                    mushafViewModel.selectStartupEngineMode(
+                                        mode = RecognitionEngineMode.OPENROUTER_API,
+                                        customOpenRouterKey = customKey.ifBlank { null }
                                     )
                                     hasSelectedLaunchMode = true
                                 },
