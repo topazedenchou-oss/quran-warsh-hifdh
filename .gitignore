@@ -18,3 +18,9 @@ scripts/cache/
 *.iml
 .DS_Store
 Thumbs.db
+
+# Web portal local secrets & deploy artifacts
+web/config.local.php
+web/storage/*.db
+web-deploy/
+*.zip

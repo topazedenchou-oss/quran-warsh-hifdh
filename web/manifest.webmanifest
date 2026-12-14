@@ -1,0 +1,20 @@
+{
+  "name": "مصحف ورش للحفظ الذكي",
+  "short_name": "حفظ ورش",
+  "description": "مصحف ورش عن نافع مع تلوين التجويد والاستماع والحفظ والتسميع الذكي بالذكاء الاصطناعي",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "dir": "rtl",
+  "lang": "ar",
+  "background_color": "#F6EFE0",
+  "theme_color": "#5D4037",
+  "icons": [
+    {
+      "src": "./assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -31,7 +31,15 @@ hifdh/
 ├── documentation/                 # Ce handbook pour agents IA
 ├── scripts/
 │   ├── build_warsh_db.py          # Générateur SQLite complet (114 sourates, 6 214 versets, timings Al-Hosary)
+│   ├── package_web.ps1            # Empaquette le portail web autonome (`web-deploy/` + `quran-warsh-web.zip`)
 │   └── cache/                     # Cache JSON brut (warshData_v10.json, hosary_timings.json) - ignoré par Git
+├── web/                           # Portail Web PWA PHP 8 + SQLite (Android, iPhone Safari, Desktop)
+│   ├── index.php                  # SPA RTL Arabe + PWA manifest/sw
+│   ├── config.example.php         # Modèle de configuration clés API (copier en config.local.php ignoré par Git)
+│   ├── .htaccess                  # Protection HTTP des secrets, includes/ et storage/
+│   ├── includes/                  # bootstrap.php, QuranRepository.php (PDO SQLite lecture seule sur quran_warsh.db)
+│   ├── api/                       # Endpoints REST JSON : page.php, index_data.php, range.php, font.php, speech.php
+│   └── assets/                    # css/app.css + js/{warshTajwid,wordMatcher,audioPlayer,voiceRecorder,app}.js
 ├── app/
 │   ├── build.gradle.kts           # AGP 8.5.2, Kotlin 2.0.20, Compose BOM, Hilt 2.52, Room 2.6.1, Media3 1.4.1, BuildConfig
 │   ├── proguard-rules.pro         # R8 rules (entités Room + méthodes JNI WhisperEngine)
@@ -89,6 +97,14 @@ adb install -r QuranWarshHifdh.apk
 
 ### Build Cloud via GitHub Actions
 - Chaque `push` sur `main` (ou déclenchement manuel `workflow_dispatch`) exécute `.github/workflows/build-apk.yml` et publie l'artifact `QuranWarshHifdh-apk`.
+
+### Portail Web PHP 8 + SQLite (XAMPP local & Hébergement HTTPS)
+- **Test local XAMPP (port 80)** : lier `C:\xampp\htdocs\hifdh` vers `web\` (`mklink /J "C:\xampp\htdocs\hifdh" "web"`), puis ouvrir `http://localhost/hifdh/`.
+- **Générer le bundle autonome de production (`quran-warsh-web.zip`)** :
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\package_web.ps1
+```
+- **Déploiement sur domaine en ligne (HTTPS requis pour microphone mobile)** : téléverser `web-deploy/` (ou extraire `quran-warsh-web.zip`), puis copier `config.example.php` vers `config.local.php` (jamais versionné) pour renseigner `gemini_api_key` / `openrouter_api_key` si souhaité. Les favoris, thèmes et clés personnalisées visiteurs restent stockés côté client dans `localStorage`.
 
 ---
 
