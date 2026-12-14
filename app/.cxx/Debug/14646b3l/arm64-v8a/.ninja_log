@@ -1,0 +1,23 @@
+# ninja log v5
+26	1143	8189425514214341	whisper.cpp/ggml/src/CMakeFiles/ggml-base.dir/ggml-alloc.c.o	c6b2b518b2ce926a
+31	2362	8189425525354054	whisper.cpp/ggml/src/CMakeFiles/ggml-base.dir/ggml-quants.c.o	bc7cd0acd793ff50
+10	3033	8189425531062259	whisper.cpp/ggml/src/CMakeFiles/ggml-base.dir/ggml.c.o	7a026c3b0c97a7bc
+2362	5588	8189425558376925	whisper.cpp/ggml/src/CMakeFiles/ggml-cpu.dir/ggml-cpu/ggml-cpu.c.o	8aa3ed0700a418e3
+1144	8209	8189425584066521	whisper.cpp/ggml/src/CMakeFiles/ggml-base.dir/ggml-threading.cpp.o	98db17ef0e6f85fc
+1	8295	8189425585537653	CMakeFiles/whisper_jni.dir/whisper_jni.cpp.o	6b14cb8051cf137a
+15	8441	8189425587088782	whisper.cpp/ggml/src/CMakeFiles/ggml-base.dir/ggml-backend.cpp.o	56e0d4080f0dc302
+8214	8503	8189425587417904	whisper.cpp/ggml/src/CMakeFiles/ggml-cpu.dir/ggml-cpu/ggml-cpu-hbm.cpp.o	94e700cc297e0600
+5589	8788	8189425589078541	whisper.cpp/ggml/src/CMakeFiles/ggml-cpu.dir/ggml-cpu/ggml-cpu-aarch64.cpp.o	9f1b12ee3042474e
+8295	9481	8189425597748511	whisper.cpp/ggml/src/CMakeFiles/ggml-cpu.dir/ggml-cpu/ggml-cpu-quants.c.o	a8f33d003f4f64df
+8441	10087	8189425603492207	whisper.cpp/ggml/src/CMakeFiles/ggml-cpu.dir/ggml-cpu/ggml-cpu-traits.cpp.o	da81b533be5cbdf0
+8788	10407	8189425606449895	whisper.cpp/ggml/src/CMakeFiles/ggml-cpu.dir/ggml-cpu/amx/mmq.cpp.o	f0d91320a045b89a
+3034	10440	8189425607088193	whisper.cpp/ggml/src/CMakeFiles/ggml.dir/ggml-backend-reg.cpp.o	3e94a6baad337083
+8503	10600	8189425608751173	whisper.cpp/ggml/src/CMakeFiles/ggml-cpu.dir/ggml-cpu/ggml-cpu.cpp.o	38a7a91d021ce784
+9481	10763	8189425610479153	whisper.cpp/ggml/src/CMakeFiles/ggml-cpu.dir/ggml-cpu/amx/amx.cpp.o	b28e3983244670b9
+20	10815	8189425611012443	whisper.cpp/ggml/src/CMakeFiles/ggml-base.dir/ggml-opt.cpp.o	18ae04200e6a9f59
+10815	11573	8189425615161954	whisper.cpp/ggml/src/libggml-base.a	cebac279b962a65d
+11573	11668	8189425619520090	whisper.cpp/ggml/src/libggml-cpu.a	73d2250c9bfd6add
+11668	11752	8189425620377797	whisper.cpp/ggml/src/libggml.a	d1792deaa4d484fd
+10087	17070	8189425673153620	whisper.cpp/src/CMakeFiles/whisper.dir/whisper.cpp.o	836cb488ac02a60b
+17070	17145	8189425674382246	whisper.cpp/src/libwhisper.a	1c55e8ff37b128e0
+17145	17273	8189425675628986	C:/Users/CETIC-FORMATION/Desktop/andoidapk/app/build/intermediates/cxx/Debug/14646b3l/obj/arm64-v8a/libwhisper_jni.so	dc4b1944a95404c9

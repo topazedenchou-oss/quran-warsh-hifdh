@@ -1,0 +1,15 @@
+C:\Users\CETIC-FORMATION\Desktop\andoidapk\app\src\main\cpp\whisper.cpp\ggml\include\ggml.h
+C:\Users\CETIC-FORMATION\Desktop\andoidapk\app\src\main\cpp\whisper.cpp\ggml\include\ggml-alloc.h
+C:\Users\CETIC-FORMATION\Desktop\andoidapk\app\src\main\cpp\whisper.cpp\ggml\include\ggml-backend.h
+C:\Users\CETIC-FORMATION\Desktop\andoidapk\app\src\main\cpp\whisper.cpp\ggml\include\ggml-cpp.h
+C:\Users\CETIC-FORMATION\Desktop\andoidapk\app\src\main\cpp\whisper.cpp\ggml\include\ggml-opt.h
+C:\Users\CETIC-FORMATION\Desktop\andoidapk\app\src\main\cpp\whisper.cpp\ggml\src\ggml-threading.h
+C:\Users\CETIC-FORMATION\Desktop\andoidapk\app\src\main\cpp\whisper.cpp\ggml\src\ggml-quants.h
+C:\Users\CETIC-FORMATION\Desktop\andoidapk\app\src\main\cpp\whisper.cpp\ggml\src\ggml-cpu\ggml-cpu-aarch64.h
+C:\Users\CETIC-FORMATION\Desktop\andoidapk\app\src\main\cpp\whisper.cpp\ggml\src\ggml-cpu\ggml-cpu-hbm.h
+C:\Users\CETIC-FORMATION\Desktop\andoidapk\app\src\main\cpp\whisper.cpp\ggml\src\ggml-cpu\ggml-cpu-quants.h
+C:\Users\CETIC-FORMATION\Desktop\andoidapk\app\src\main\cpp\whisper.cpp\ggml\src\ggml-cpu\ggml-cpu-traits.h
+C:\Users\CETIC-FORMATION\Desktop\andoidapk\app\src\main\cpp\whisper.cpp\ggml\src\ggml-cpu\amx\amx.h
+C:\Users\CETIC-FORMATION\Desktop\andoidapk\app\src\main\cpp\whisper.cpp\ggml\src\ggml-cpu\amx\mmq.h
+C:\Users\CETIC-FORMATION\Desktop\andoidapk\app\src\main\cpp\whisper.cpp\ggml\src\ggml-cpu\ggml-cpu-impl.h
+C:\Users\CETIC-FORMATION\Desktop\andoidapk\app\src\main\cpp\whisper.cpp\include\whisper.h

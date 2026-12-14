@@ -1,0 +1,127 @@
+package com.warshhifdh.app.domain.matching
+
+import com.warshhifdh.app.domain.model.HifdhWordItem
+import com.warshhifdh.app.domain.model.WordState
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class WordMatcherTest {
+
+    private val matcher = WordMatcher()
+
+    private fun sampleWords(vararg texts: String): List<HifdhWordItem> {
+        return texts.mapIndexed { idx, txt ->
+            HifdhWordItem(
+                id = idx + 1,
+                ayahId = 1,
+                lineNumber = 2,
+                wordIndex = idx + 1,
+                textWarsh = txt,
+                textNormalized = ArabicWarshNormalizer.normalize(txt),
+                state = WordState.HIDDEN
+            )
+        }
+    }
+
+    @Test
+    fun normalizerHandlesDiacriticsAlifTaMarbutaAndWarshMarks() {
+        assertEquals("بسم", ArabicWarshNormalizer.normalize("بِسْمِ"))
+        assertEquals("الرحمن", ArabicWarshNormalizer.normalize("الرَّحْمَٰنِ"))
+        assertEquals("الصلوه", ArabicWarshNormalizer.normalize("الصَّلَوٰةَ"))
+        assertEquals("الصلاه", ArabicWarshNormalizer.normalize("الصَّلَاةَ"))
+        assertEquals("يومنون", ArabicWarshNormalizer.normalize("يُؤْمِنُونَ"))
+        assertEquals("يومنون", ArabicWarshNormalizer.normalize("يُومِنُونَ"))
+        assertEquals("انعمت", ArabicWarshNormalizer.normalize("أَنْعَمْتَ"))
+        // Signe d'Imalah Warsh (\u06EC)
+        assertEquals("الدنيا", ArabicWarshNormalizer.normalize("الدُّنْيَا\u06EC"))
+    }
+
+    @Test
+    fun normalSequentialRecitationMarksWordsCorrect() {
+        val words = sampleWords("بِسْمِ", "اللَّهِ", "الرَّحْمَٰنِ", "الرَّحِيمِ")
+        val result = matcher.matchTranscript(words, 0, "بسم الله الرحمن")
+
+        assertTrue(result.matchedAny)
+        assertFalse(result.hadSkippedError)
+        assertEquals(3, result.nextCursorIndex)
+        assertEquals(WordState.CORRECT, result.updatedWords[0].state)
+        assertEquals(WordState.CORRECT, result.updatedWords[1].state)
+        assertEquals(WordState.CORRECT, result.updatedWords[2].state)
+        assertEquals(WordState.HIDDEN, result.updatedWords[3].state)
+    }
+
+    @Test
+    fun skippedWordIsMarkedErrorAndCursorAdvances() {
+        val words = sampleWords("الْحَمْدُ", "لِلَّهِ", "رَبِّ", "الْعَالَمِينَ")
+        // L'utilisateur saute "لِلَّهِ" et récite "الحمد رب"
+        val result = matcher.matchTranscript(words, 0, "الحمد رب")
+
+        assertTrue(result.matchedAny)
+        assertTrue(result.hadSkippedError)
+        assertEquals(3, result.nextCursorIndex)
+        assertEquals(WordState.CORRECT, result.updatedWords[0].state)
+        assertEquals(WordState.ERROR, result.updatedWords[1].state)
+        assertEquals(WordState.CORRECT, result.updatedWords[2].state)
+        assertEquals(WordState.HIDDEN, result.updatedWords[3].state)
+    }
+
+    @Test
+    fun warshIbdalMatchesYuminunWithHafsSpelling() {
+        val words = sampleWords("الَّذِينَ", "يُومِنُونَ", "بِالْغَيْبِ")
+        val result = matcher.matchTranscript(words, 0, "الذين يؤمنون بالغيب")
+
+        assertTrue(result.matchedAny)
+        assertFalse(result.hadSkippedError)
+        assertEquals(3, result.nextCursorIndex)
+        assertTrue(result.updatedWords.all { it.state == WordState.CORRECT })
+    }
+
+    @Test
+    fun warshNaqlMatchesCombinedSpokenToken() {
+        val words = sampleWords("قَدْ", "أَفْلَحَ", "الْمُؤْمِنُونَ")
+        val result = matcher.matchTranscript(words, 0, "قدفلح المومنون")
+
+        assertTrue(result.matchedAny)
+        assertFalse(result.hadSkippedError)
+        assertEquals(3, result.nextCursorIndex)
+        assertTrue(result.updatedWords.all { it.state == WordState.CORRECT })
+    }
+
+    @Test
+    fun fullRecitationAlignmentDetectsMultipleSkippedWordsInMiddle() {
+        val words = sampleWords(
+            "الْحَمْدُ", "لِلَّهِ", "رَبِّ", "الْعَالَمِينَ",
+            "الرَّحْمَٰنِ", "الرَّحِيمِ", "مَلِكِ", "يَوْمِ", "الدِّينِ"
+        )
+        // L'utilisateur saute 3 mots au milieu ("رب العالمين الرحمن")
+        val result = matcher.alignFullRecitation(words, "الحمد لله الرحيم ملك يوم الدين")
+
+        assertTrue(result.matchedAny)
+        assertTrue(result.hadSkippedError)
+        assertEquals(WordState.CORRECT, result.updatedWords[0].state)
+        assertEquals(WordState.CORRECT, result.updatedWords[1].state)
+        assertEquals(WordState.ERROR, result.updatedWords[2].state)
+        assertEquals(WordState.ERROR, result.updatedWords[3].state)
+        assertEquals(WordState.ERROR, result.updatedWords[4].state)
+        assertEquals(WordState.CORRECT, result.updatedWords[5].state)
+        assertEquals(WordState.CORRECT, result.updatedWords[6].state)
+        assertEquals(WordState.CORRECT, result.updatedWords[7].state)
+        assertEquals(WordState.CORRECT, result.updatedWords[8].state)
+    }
+
+    @Test
+    fun uthmanicSpellingAndPartialRecitationLeaveTrailingWordsHidden() {
+        val words = sampleWords("مَٰلِكِ", "يَوْمِ", "الدِّينِ", "إِيَّاكَ", "نَعْبُدُ")
+        // L'utilisateur récite seulement les 2 premiers mots ("مالك يوم")
+        val result = matcher.alignFullRecitation(words, "مالك يوم")
+
+        assertTrue(result.matchedAny)
+        assertEquals(WordState.CORRECT, result.updatedWords[0].state)
+        assertEquals(WordState.CORRECT, result.updatedWords[1].state)
+        assertEquals(WordState.HIDDEN, result.updatedWords[2].state)
+        assertEquals(WordState.HIDDEN, result.updatedWords[3].state)
+        assertEquals(WordState.HIDDEN, result.updatedWords[4].state)
+    }
+}

@@ -1,0 +1,437 @@
+package com.warshhifdh.app.ui.hifdh
+
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.warshhifdh.app.R
+import com.warshhifdh.app.domain.model.HifdhMode
+import com.warshhifdh.app.domain.model.WordState
+import com.warshhifdh.app.ui.theme.rememberWarshFontFamily
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun HifdhScreen(
+    pageNumber: Int,
+    viewModel: HifdhViewModel,
+    onBack: () -> Unit
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val isPlayingRecording by viewModel.isPlayingRecording.collectAsStateWithLifecycle()
+    val warshFont = rememberWarshFontFamily()
+    val context = LocalContext.current
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val micPermissionMessage = stringResource(R.string.hifdh_mic_permission)
+
+    LaunchedEffect(pageNumber) {
+        viewModel.loadPage(pageNumber)
+    }
+
+    LaunchedEffect(Unit) {
+        viewModel.hapticErrorEvent.collect {
+            triggerErrorVibration(context)
+        }
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            viewModel.toggleRecording()
+        } else {
+            scope.launch { snackbarHostState.showSnackbar(micPermissionMessage) }
+        }
+    }
+
+    Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        topBar = {
+            CenterAlignedTopAppBar(
+                navigationIcon = {
+                    IconButton(onClick = {
+                        viewModel.stopAndResetRecording()
+                        onBack()
+                    }) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.hifdh_back)
+                        )
+                    }
+                },
+                title = {
+                    Text(
+                        text = "${stringResource(R.string.hifdh_title)} • ${stringResource(R.string.page_label, uiState.pageNumber)}",
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            )
+        },
+        bottomBar = {
+            Surface(tonalElevation = 6.dp, shadowElevation = 8.dp) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (uiState.hasRecording && !uiState.isRecording && !uiState.isAnalyzing) {
+                        FilledTonalButton(
+                            onClick = viewModel::togglePlayMyRecording,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(
+                                imageVector = if (isPlayingRecording) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                contentDescription = null
+                            )
+                            Spacer(modifier = Modifier.padding(4.dp))
+                            Text(
+                                stringResource(
+                                    if (isPlayingRecording) R.string.hifdh_stop_mine else R.string.hifdh_listen_mine
+                                )
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Button(
+                            enabled = !uiState.isAnalyzing,
+                            onClick = {
+                                val hasPerm = ContextCompat.checkSelfPermission(
+                                    context,
+                                    Manifest.permission.RECORD_AUDIO
+                                ) == PackageManager.PERMISSION_GRANTED
+                                if (hasPerm) {
+                                    viewModel.toggleRecording()
+                                } else {
+                                    permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = when {
+                                    uiState.isRecording -> Color(0xFFEF6C00)
+                                    uiState.isPaused -> Color(0xFF2E7D32)
+                                    else -> MaterialTheme.colorScheme.primary
+                                }
+                            ),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = when {
+                                    uiState.isRecording -> Icons.Default.Pause
+                                    uiState.isPaused -> Icons.Default.PlayArrow
+                                    else -> Icons.Default.Mic
+                                },
+                                contentDescription = null
+                            )
+                            Spacer(modifier = Modifier.padding(4.dp))
+                            Text(
+                                text = when {
+                                    uiState.isRecording -> stringResource(R.string.hifdh_mic_pause)
+                                    uiState.isPaused -> stringResource(R.string.hifdh_mic_resume)
+                                    else -> stringResource(R.string.hifdh_mic_start)
+                                }
+                            )
+                        }
+
+                        FilledTonalButton(
+                            enabled = !uiState.isAnalyzing,
+                            onClick = viewModel::revealHint
+                        ) {
+                            Icon(Icons.Default.Visibility, contentDescription = null)
+                            Spacer(modifier = Modifier.padding(3.dp))
+                            Text(stringResource(R.string.hifdh_hint))
+                        }
+
+                        OutlinedButton(
+                            enabled = !uiState.isAnalyzing,
+                            onClick = viewModel::finishAndAnalyzeSession
+                        ) {
+                            if (uiState.isAnalyzing) {
+                                CircularProgressIndicator(
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            } else {
+                                Icon(Icons.Default.Check, contentDescription = null)
+                            }
+                            Spacer(modifier = Modifier.padding(3.dp))
+                            Text(stringResource(R.string.hifdh_finish))
+                        }
+                    }
+                }
+            }
+        }
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .verticalScroll(rememberScrollState())
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterChip(
+                    selected = uiState.mode == HifdhMode.EMPTY_PAGE,
+                    onClick = { viewModel.setMode(HifdhMode.EMPTY_PAGE) },
+                    label = { Text(stringResource(R.string.hifdh_mode_empty)) }
+                )
+                FilterChip(
+                    selected = uiState.mode == HifdhMode.FIRST_WORDS,
+                    onClick = { viewModel.setMode(HifdhMode.FIRST_WORDS) },
+                    label = { Text(stringResource(R.string.hifdh_mode_first)) }
+                )
+                FilterChip(
+                    selected = uiState.mode == HifdhMode.FILL_BLANKS,
+                    onClick = { viewModel.setMode(HifdhMode.FILL_BLANKS) },
+                    label = { Text(stringResource(R.string.hifdh_mode_blanks)) }
+                )
+            }
+
+            if (uiState.isRecording || uiState.isPaused || uiState.isAnalyzing || uiState.noSpeechDetected || uiState.lastTranscript.isNotBlank() || uiState.lastAccuracyPct != null) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(10.dp)) {
+                        val mins = uiState.recordingSeconds / 60
+                        val secs = uiState.recordingSeconds % 60
+                        when {
+                            uiState.isAnalyzing -> Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                CircularProgressIndicator(
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = stringResource(R.string.hifdh_analyzing),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                            uiState.isRecording -> Text(
+                                text = stringResource(R.string.hifdh_recording_timer, mins, secs),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFFC62828),
+                                fontWeight = FontWeight.Bold
+                            )
+                            uiState.isPaused -> Text(
+                                text = stringResource(R.string.hifdh_paused_label, mins, secs),
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                        if (uiState.noSpeechDetected) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = stringResource(R.string.hifdh_no_speech_detected),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFFD32F2F)
+                            )
+                        }
+                        if (uiState.lastAccuracyPct != null) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.hifdh_accuracy_label, uiState.lastAccuracyPct!!.roundToInt()),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = Color(0xFF1B5E20),
+                                    fontWeight = FontWeight.Bold
+                                )
+                                TextButton(onClick = viewModel::openSummary) {
+                                    Text(stringResource(R.string.hifdh_details))
+                                }
+                            }
+                        }
+                        if (uiState.lastTranscript.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = stringResource(R.string.hifdh_heard_label, uiState.lastTranscript),
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (uiState.isModelMissing) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = stringResource(R.string.hifdh_model_missing),
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+            HorizontalDivider()
+            Spacer(modifier = Modifier.height(12.dp))
+
+            val underlineColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.28f)
+            val lines = uiState.words.groupBy { it.lineNumber }.toSortedMap()
+
+            lines.forEach { (_, lineWords) ->
+                FlowRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp),
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    lineWords.forEach { word ->
+                        val textColor = when (word.state) {
+                            WordState.HIDDEN -> Color.Transparent
+                            WordState.CORRECT -> Color(0xFF1B5E20)
+                            WordState.ERROR -> Color(0xFFD32F2F)
+                            WordState.HINT -> Color(0xFFEF6C00)
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .padding(horizontal = 3.dp)
+                                .then(
+                                    if (word.state == WordState.HIDDEN) {
+                                        Modifier.drawBehind {
+                                            val y = size.height - 4.dp.toPx()
+                                            drawLine(
+                                                color = underlineColor,
+                                                start = Offset(0f, y),
+                                                end = Offset(size.width, y),
+                                                strokeWidth = 1.5.dp.toPx()
+                                            )
+                                        }
+                                    } else {
+                                        Modifier
+                                    }
+                                )
+                        ) {
+                            Text(
+                                text = word.textWarsh,
+                                fontFamily = warshFont,
+                                fontSize = 23.sp,
+                                lineHeight = 40.sp,
+                                color = textColor
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (uiState.showSummaryDialog) {
+        uiState.lastSummary?.let { summary ->
+            SessionSummaryDialog(
+                summary = summary,
+                hasRecording = uiState.hasRecording,
+                isPlayingRecording = isPlayingRecording,
+                onTogglePlayRecording = viewModel::togglePlayMyRecording,
+                onDismiss = viewModel::dismissSummary
+            )
+        }
+    }
+}
+
+private fun triggerErrorVibration(context: Context) {
+    val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        val manager = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+        manager?.defaultVibrator
+    } else {
+        @Suppress("DEPRECATION")
+        context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+    } ?: return
+
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        vibrator.vibrate(VibrationEffect.createOneShot(70L, VibrationEffect.DEFAULT_AMPLITUDE))
+    } else {
+        @Suppress("DEPRECATION")
+        vibrator.vibrate(70L)
+    }
+}
