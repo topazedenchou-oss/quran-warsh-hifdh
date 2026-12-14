@@ -2,6 +2,10 @@
 
 declare(strict_types=1);
 
+if (isset($_SERVER['SCRIPT_NAME']) && str_contains((string)$_SERVER['SCRIPT_NAME'], '/api/')) {
+    @ini_set('display_errors', '0');
+}
+
 function warsh_web_root(): string
 {
     return dirname(__DIR__);
@@ -97,10 +101,14 @@ function warsh_get_pdo(): PDO
         return $pdo;
     }
     $dbPath = warsh_resolve_db_path();
-    $pdo = new PDO('sqlite:' . $dbPath, null, null, [
+    $options = [
         PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-    ]);
+    ];
+    if (defined('PDO::SQLITE_ATTR_OPEN_FLAGS') && defined('PDO::SQLITE_OPEN_READONLY')) {
+        $options[PDO::SQLITE_ATTR_OPEN_FLAGS] = PDO::SQLITE_OPEN_READONLY;
+    }
+    $pdo = new PDO('sqlite:' . $dbPath, null, null, $options);
     return $pdo;
 }
 

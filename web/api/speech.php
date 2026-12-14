@@ -23,6 +23,8 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     warsh_json_response(['ok' => false, 'error' => 'Method not allowed'], 405);
 }
 
+@set_time_limit(60);
+
 $rawInput = file_get_contents('php://input') ?: '';
 $body = json_decode($rawInput, true);
 if (!is_array($body)) {
