@@ -27,13 +27,14 @@ Le remplissage de la grille s'effectue **en deux temps** : d'abord **en direct p
 flowchart TD
     Rec["🎙️ ابدأ التسميع (PCM 16 kHz Mono WAV)"] --> Engine{"Moteur sélectionné"}
 
-    Engine -->|GEMINI_CLOUD| VAD["VAD adaptatif : pause >= 1.5s ou max 3.8s"]
+    Engine -->|GEMINI_CLOUD| VAD["VAD adaptatif mobile : pause >= 1.2s ou max 3.2s + gain doux"]
     VAD -->|Chunk WAV + recouvrement 0.35s| ChunkAPI["POST ./api/speech.php (action=gemini_chunk)"]
     ChunkAPI -->|deduplicateBoundaryOverlap| LiveMatch["WarshMatcher.matchTranscript()"]
 
     Engine -->|LOCAL_BROWSER / OPENROUTER_FREE| SR["Web Speech API ar-SA (interimResults=true)"]
     SR -->|interimText positif| InterimMatch["applyInterimTokens() -> vert immédiat"]
     SR -->|finalDelta| LiveMatch
+    SR -->|Échec mobile audio-capture / muet| VAD
 
     LiveMatch --> Grid["Grille DOM : CORRECT (vert) / ERROR (rouge) + #hifdh-live-text"]
 
@@ -61,9 +62,9 @@ flowchart TD
 
 ### Phase A — Pendant l'enregistrement (Temps réel)
 - **Capture unifiée ([`voiceRecorder.js`](../web/assets/js/voiceRecorder.js))** :
-  - L'audio micro est rééchantillonné en **PCM 16 kHz Mono** (`Float32Array`) dans `AudioContext` pour permettre la lecture finale (`استماع لتسجيلي` en WAV) sur **Android, iPhone Safari et Desktop**.
-  - **En mode `GEMINI_CLOUD`** : le détecteur de voix (VAD) calcule un bruit de fond adaptatif (`noiseFloorRms`) et émet un chunk dès `1.5s` de parole suivie d'une pause (`3` trames de `100ms`), ou au plus tard toutes les `3.8s` avec `0.35s` de chevauchement. Chaque chunk part en file séquentielle vers `gemini_chunk`, passe par `deduplicateBoundaryOverlap()` puis `applyRealtimeMatch()`, ce qui révèle les mots en vert/rouge pendant la récitation.
-  - **En mode `LOCAL_BROWSER` / `OPENROUTER_FREE`** : les événements `interimResults` colorent immédiatement les mots justes en vert sans pénaliser les syllabes en cours (`applyInterimTokens()`), puis `finalDelta` fait avancer le curseur principal (`applyRealtimeMatch()`).
+  - L'audio micro est capturé sans AEC téléphonie bridant le gain sur Android Chrome/Opera (`echoCancellation: false, noiseSuppression: true, autoGainControl: true`), acheminé via un `GainNode` nul (`0`) et rééchantillonné en **PCM 16 kHz Mono** (`Float32Array`) pour Android, iPhone Safari et Desktop.
+  - **En mode `GEMINI_CLOUD`** : le détecteur de voix (VAD) haute sensibilité (`BASE_RMS_SILENCE = 0.0022`, seuil crête + bruit de fond adaptatif `noiseFloorRms`) émet un chunk dès `1.2s` de parole suivie d'une pause (`3` trames de `100ms`), ou au plus tard toutes les `3.2s` avec `0.35s` de chevauchement et normalisation douce (`<= 4x` si le micro téléphone est faible). Chaque chunk part vers `gemini_chunk`, passe par `deduplicateBoundaryOverlap()` puis `applyRealtimeMatch()`, révélant les mots en direct même sur téléphone.
+  - **En mode `LOCAL_BROWSER` / `OPENROUTER_FREE`** : sur PC, `interimResults` colore immédiatement les mots justes en vert (`applyInterimTokens()`), puis `finalDelta` fait avancer le curseur (`applyRealtimeMatch()`). Sur mobile (**Chrome Android / Opera Mobile / iPhone Safari**) où `getUserMedia` bloque ou désactive `SpeechRecognition` (`audio-capture` / `unsupported` / silence au 1er chunk), [`app.js`](../web/assets/js/app.js) **active automatiquement en direct le streaming `gemini_chunk` dès l'enregistrement** (`liveFallbackActive`), sans attendre la fin de la session.
 - **Filtrage de préambule (`stripLeadingPreambleIfNeeded`)** : si le lecteur commence par *Isti'adha* (`أعوذ بالله من الشيطان الرجيم`) ou *Basmala* (`بسم الله الرحمن الرحيم`) alors que le premier mot attendu ne l'est pas, ce préambule est ignoré afin de ne pas bloquer ni pénaliser les premiers mots de la plage.
 
 ### Phase B — Après clic sur `✅ إنهاء وتحليل` (Analyse finale & *Tafrigh* complet)

@@ -69,6 +69,8 @@
       liveTranscript: '',
       lastChunkTailTokens: [],
       interimConsumedCount: 0,
+      srReceivedAny: false,
+      liveFallbackActive: false,
       chunkCount: 0,
       chunkErrorCount: 0,
       chunkQueue: Promise.resolve(),
@@ -922,6 +924,8 @@
     state.hifdh.liveTranscript = '';
     state.hifdh.lastChunkTailTokens = [];
     state.hifdh.interimConsumedCount = 0;
+    state.hifdh.srReceivedAny = false;
+    state.hifdh.liveFallbackActive = false;
     state.hifdh.chunkCount = 0;
     state.hifdh.chunkErrorCount = 0;
     state.hifdh.lastWavUrl = null;
@@ -967,6 +971,8 @@
     state.hifdh.liveTranscript = '';
     state.hifdh.lastChunkTailTokens = [];
     state.hifdh.interimConsumedCount = 0;
+    state.hifdh.srReceivedAny = false;
+    state.hifdh.liveFallbackActive = false;
     state.hifdh.chunkCount = 0;
     state.hifdh.chunkErrorCount = 0;
     state.hifdh.lastWavUrl = null;
@@ -1270,6 +1276,18 @@
     return rawWords.slice(overlapCount).join(' ');
   }
 
+  function scrollActiveWordIntoView() {
+    const targetIdx = Math.max(0, state.hifdh.cursorIndex - 1);
+    const container = document.getElementById('hifdh-words-container');
+    if (!container || typeof container.querySelector !== 'function') return;
+    const el = container.querySelector(`[data-word-idx="${targetIdx}"]`);
+    if (el && typeof el.scrollIntoView === 'function') {
+      try {
+        el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      } catch (_) {}
+    }
+  }
+
   async function startHifdhRecording(append = false) {
     if (!state.hifdh.hasConfirmedRange) {
       showToast('يجب تحديد النطاق أولاً قبل بدء التسجيل');
@@ -1283,6 +1301,8 @@
       state.hifdh.liveTranscript = '';
       state.hifdh.lastChunkTailTokens = [];
       state.hifdh.interimConsumedCount = 0;
+      state.hifdh.srReceivedAny = false;
+      state.hifdh.liveFallbackActive = false;
       state.hifdh.chunkCount = 0;
       state.hifdh.chunkErrorCount = 0;
       state.hifdh.chunkQueue = Promise.resolve();
@@ -1291,8 +1311,13 @@
     }
 
     const useBrowserSR = state.engineMode !== 'GEMINI_CLOUD';
+    const hasGeminiBackup = Boolean(state.serverStatus.hasGeminiKey || state.customGeminiKey);
     if (useBrowserSR && !window.WarshVoiceRecorder.isSpeechRecognitionSupported()) {
-      showToast('التعرف الفوري غير متاح في هذا المتصفح — سيتم تحليل الصوت المسجّل عند الإنهاء.');
+      if (hasGeminiBackup) {
+        state.hifdh.liveFallbackActive = true;
+      } else {
+        showToast('التعرف الفوري غير متاح في هذا المتصفح — سيتم تحليل الصوت المسجّل عند الإنهاء.');
+      }
     }
 
     try {
@@ -1303,8 +1328,21 @@
           state.hifdh.durationSec = sec;
           document.getElementById('rec-timer-badge').textContent = formatTimer(sec);
         },
+        onInputLevel: ({ rms, hasSpeech }) => {
+          if (!state.hifdh.liveTranscript && hasSpeech && rms >= 0.002) {
+            const liveEl = document.getElementById('hifdh-live-text');
+            if (liveEl.textContent === 'جاري الاستماع لتلاوتك...') {
+              liveEl.textContent = '🎙️ صوت مسموع — جاري التعرّف المباشر...';
+            }
+          }
+        },
         onBrowserSpeechError: (errCode) => {
-          document.getElementById('hifdh-chunk-badge').textContent = `تنبيه صوتي (${errCode})`;
+          if (errCode !== 'no-speech' && hasGeminiBackup) {
+            state.hifdh.liveFallbackActive = true;
+            document.getElementById('hifdh-chunk-badge').textContent = 'بث مباشر (بديل الهاتف)';
+          } else {
+            document.getElementById('hifdh-chunk-badge').textContent = `تنبيه صوتي (${errCode})`;
+          }
         },
         onBrowserSpeechResult: (srPayload) => {
           const finalDelta = typeof srPayload === 'string' ? srPayload : (srPayload.finalDelta || '');
@@ -1314,6 +1352,7 @@
           const displayCombined = `${finalText} ${interimText}`.trim();
           if (!displayCombined) return;
 
+          state.hifdh.srReceivedAny = true;
           state.hifdh.liveTranscript = finalText || displayCombined;
           document.getElementById('hifdh-live-text').textContent = displayCombined;
 
@@ -1332,9 +1371,21 @@
           }
         },
         onSpeechChunk: (chunk) => {
-          if (state.engineMode !== 'GEMINI_CLOUD') return;
+          const shouldStreamGemini =
+            state.engineMode === 'GEMINI_CLOUD' ||
+            state.hifdh.liveFallbackActive ||
+            (useBrowserSR && !state.hifdh.srReceivedAny && hasGeminiBackup);
+
+          if (!shouldStreamGemini) return;
+          if (state.engineMode !== 'GEMINI_CLOUD' && !state.hifdh.liveFallbackActive) {
+            state.hifdh.liveFallbackActive = true;
+          }
+
           state.hifdh.chunkCount++;
-          document.getElementById('hifdh-chunk-badge').textContent = `${arDigits(state.hifdh.chunkCount)} مقطع`;
+          document.getElementById('hifdh-chunk-badge').textContent =
+            state.hifdh.liveFallbackActive && state.engineMode !== 'GEMINI_CLOUD'
+              ? `${arDigits(state.hifdh.chunkCount)} مقطع (بث مباشر)`
+              : `${arDigits(state.hifdh.chunkCount)} مقطع`;
 
           // Enqueue chunk recognition sequentially without blocking UI
           state.hifdh.chunkQueue = state.hifdh.chunkQueue.then(async () => {
@@ -1408,6 +1459,7 @@
         state.hifdh.interimConsumedCount = rawTokens.length;
         updateHifdhStatsBadge();
         renderHifdhWords();
+        scrollActiveWordIntoView();
       }
     }
   }
@@ -1446,6 +1498,7 @@
     if (res.matchedAny || res.hadSkippedError) {
       updateHifdhStatsBadge();
       renderHifdhWords();
+      scrollActiveWordIntoView();
     }
   }
 

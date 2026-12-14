@@ -1,18 +1,19 @@
-// Capture micro unifiée Android Chrome & iPhone Safari : PCM 16 kHz Mono WAV + VAD adaptatif + SpeechRecognition temps réel
+// Capture micro unifiée Android Chrome/Opera & iPhone Safari : PCM 16 kHz Mono WAV + VAD mobile + normalisation + SpeechRecognition
 window.WarshVoiceRecorder = (() => {
     const TARGET_SAMPLE_RATE = 16000;
-    const BASE_RMS_SILENCE = 0.008;
-    const MIN_PAUSE_SAMPLES = Math.floor(TARGET_SAMPLE_RATE * 1.5);
-    const MAX_CHUNK_SAMPLES = Math.floor(TARGET_SAMPLE_RATE * 3.8);
+    const BASE_RMS_SILENCE = 0.0022;
+    const MIN_PAUSE_SAMPLES = Math.floor(TARGET_SAMPLE_RATE * 1.2);
+    const MAX_CHUNK_SAMPLES = Math.floor(TARGET_SAMPLE_RATE * 3.2);
     const OVERLAP_SAMPLES = Math.floor(TARGET_SAMPLE_RATE * 0.35);
-    const PREROLL_SAMPLES = Math.floor(TARGET_SAMPLE_RATE * 0.28);
+    const PREROLL_SAMPLES = Math.floor(TARGET_SAMPLE_RATE * 0.25);
     const VAD_FRAME_SAMPLES = TARGET_SAMPLE_RATE / 10; // 100ms
-    const MIN_TAIL_SAMPLES = Math.floor(TARGET_SAMPLE_RATE * 0.35);
+    const MIN_TAIL_SAMPLES = Math.floor(TARGET_SAMPLE_RATE * 0.30);
 
     let audioCtx = null;
     let mediaStream = null;
     let sourceNode = null;
     let processorNode = null;
+    let muteGainNode = null;
     let recognition = null;
 
     let isRecording = false;
@@ -26,10 +27,11 @@ window.WarshVoiceRecorder = (() => {
     let chunkIndex = 0;
     let chunkStartMs = 0;
     let frameSqSum = 0;
+    let frameMaxAbs = 0;
     let frameCount = 0;
     let hasSpeech = false;
     let silentFrames = 0;
-    let noiseFloorRms = 0.004;
+    let noiseFloorRms = 0.0012;
     let lastReportedSec = -1;
 
     let srAccumulatedFinal = '';
@@ -55,6 +57,26 @@ window.WarshVoiceRecorder = (() => {
             offsetBuffer = nextOffset;
         }
         return out;
+    }
+
+    function normalizeSoftChunk(samples) {
+        let peak = 0;
+        let sqSum = 0;
+        for (let i = 0; i < samples.length; i++) {
+            const a = Math.abs(samples[i]);
+            if (a > peak) peak = a;
+            sqSum += samples[i] * samples[i];
+        }
+        const rms = Math.sqrt(sqSum / Math.max(1, samples.length));
+        if (rms < 0.0018 || peak <= 0 || peak >= 0.25) {
+            return samples;
+        }
+        const gain = Math.min(4.0, 0.35 / peak);
+        const scaled = new Float32Array(samples.length);
+        for (let i = 0; i < samples.length; i++) {
+            scaled[i] = Math.max(-0.98, Math.min(0.98, samples[i] * gain));
+        }
+        return scaled;
     }
 
     function encodeWavBytes(floatSamples, sampleRate = TARGET_SAMPLE_RATE) {
@@ -110,10 +132,11 @@ window.WarshVoiceRecorder = (() => {
         chunkIndex = 0;
         chunkStartMs = 0;
         frameSqSum = 0;
+        frameMaxAbs = 0;
         frameCount = 0;
         hasSpeech = false;
         silentFrames = 0;
-        noiseFloorRms = 0.004;
+        noiseFloorRms = 0.0012;
         lastReportedSec = -1;
         srAccumulatedFinal = '';
         srLastError = '';
@@ -121,7 +144,8 @@ window.WarshVoiceRecorder = (() => {
 
     function emitChunk(samples, startMs, endMs, isFinalTail = false) {
         if (!callbacks.onSpeechChunk) return;
-        const wavBytes = encodeWavBytes(samples);
+        const normalizedSamples = normalizeSoftChunk(samples);
+        const wavBytes = encodeWavBytes(normalizedSamples);
         callbacks.onSpeechChunk({
             index: chunkIndex++,
             wavBase64: bytesToBase64(wavBytes),
@@ -144,35 +168,41 @@ window.WarshVoiceRecorder = (() => {
 
         for (let i = 0; i < samples16k.length; i++) {
             const s = samples16k[i];
+            const absS = s < 0 ? -s : s;
             chunkBuf[chunkFilled++] = s;
             frameSqSum += s * s;
+            if (absS > frameMaxAbs) frameMaxAbs = absS;
             frameCount++;
 
             if (frameCount >= VAD_FRAME_SAMPLES) {
                 const rms = Math.sqrt(frameSqSum / frameCount);
+                const peak = frameMaxAbs;
                 frameSqSum = 0;
+                frameMaxAbs = 0;
                 frameCount = 0;
 
-                // Track background noise floor smoothly without jumping up during speech
                 if (!hasSpeech) {
-                    noiseFloorRms = noiseFloorRms * 0.85 + Math.min(rms, 0.03) * 0.15;
+                    noiseFloorRms = noiseFloorRms * 0.85 + Math.min(rms, 0.015) * 0.15;
                 } else if (rms < noiseFloorRms) {
                     noiseFloorRms = noiseFloorRms * 0.7 + rms * 0.3;
                 }
-                const speechThreshold = Math.max(BASE_RMS_SILENCE, noiseFloorRms * 2.1);
-                const pauseThreshold = Math.max(BASE_RMS_SILENCE * 0.75, noiseFloorRms * 1.45);
+                const speechThreshold = Math.max(BASE_RMS_SILENCE, noiseFloorRms * 1.65);
+                const pauseThreshold = Math.max(BASE_RMS_SILENCE * 0.72, noiseFloorRms * 1.35);
+                const peakThreshold = Math.max(0.012, noiseFloorRms * 4.0);
 
-                if (rms >= speechThreshold || (hasSpeech && rms >= pauseThreshold)) {
+                if (rms >= speechThreshold || peak >= peakThreshold || (hasSpeech && rms >= pauseThreshold)) {
                     hasSpeech = true;
                     silentFrames = 0;
                 } else {
                     silentFrames++;
                 }
 
+                callbacks.onInputLevel && callbacks.onInputLevel({ rms, maxAbs: peak, hasSpeech });
+
                 if (!hasSpeech && chunkFilled > TARGET_SAMPLE_RATE) {
                     chunkBuf.copyWithin(0, chunkFilled - PREROLL_SAMPLES, chunkFilled);
                     chunkFilled = PREROLL_SAMPLES;
-                    chunkStartMs = Math.max(0, currentTotalMs - 280);
+                    chunkStartMs = Math.max(0, currentTotalMs - 250);
                 } else if (hasSpeech && chunkFilled >= MIN_PAUSE_SAMPLES && silentFrames >= 3) {
                     emitChunk(chunkBuf.slice(0, chunkFilled), chunkStartMs, currentTotalMs, false);
                     chunkFilled = 0;
@@ -203,6 +233,7 @@ window.WarshVoiceRecorder = (() => {
         const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
         if (!SR) {
             srLastError = 'unsupported';
+            callbacks.onBrowserSpeechError && callbacks.onBrowserSpeechError('unsupported');
             return false;
         }
         try {
@@ -239,10 +270,14 @@ window.WarshVoiceRecorder = (() => {
             recognition.onerror = (ev) => {
                 srLastError = (ev && ev.error) ? String(ev.error) : 'sr-error';
                 callbacks.onBrowserSpeechError && callbacks.onBrowserSpeechError(srLastError);
+                if (srLastError === 'not-allowed' || srLastError === 'audio-capture' || srLastError === 'service-not-allowed') {
+                    const sr = recognition;
+                    recognition = null;
+                    try { sr && sr.stop(); } catch (_) {}
+                }
             };
             recognition.onend = () => {
-                // Avoid infinite restart storm when hardware mic capture conflicts ('audio-capture' / 'not-allowed')
-                if (isRecording && recognition && srLastError !== 'not-allowed' && srLastError !== 'audio-capture') {
+                if (isRecording && recognition && srLastError !== 'not-allowed' && srLastError !== 'audio-capture' && srLastError !== 'service-not-allowed') {
                     setTimeout(() => {
                         if (isRecording && recognition) {
                             try { recognition.start(); } catch (_) {}
@@ -254,6 +289,7 @@ window.WarshVoiceRecorder = (() => {
             return true;
         } catch (err) {
             srLastError = (err && err.message) || 'start-failed';
+            callbacks.onBrowserSpeechError && callbacks.onBrowserSpeechError(srLastError);
             return false;
         }
     }
@@ -265,13 +301,14 @@ window.WarshVoiceRecorder = (() => {
         onSpeechChunk,
         onBrowserSpeechResult,
         onBrowserSpeechError,
+        onInputLevel,
     }) {
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
             throw new Error('SECURE_CONTEXT_OR_MIC_UNSUPPORTED');
         }
         if (!append) resetSession();
 
-        callbacks = { onDurationSeconds, onSpeechChunk, onBrowserSpeechResult, onBrowserSpeechError };
+        callbacks = { onDurationSeconds, onSpeechChunk, onBrowserSpeechResult, onBrowserSpeechError, onInputLevel };
         srLastError = '';
 
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -280,12 +317,19 @@ window.WarshVoiceRecorder = (() => {
             await audioCtx.resume();
         }
 
-        mediaStream = await navigator.mediaDevices.getUserMedia({
-            audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false },
-        });
+        try {
+            mediaStream = await navigator.mediaDevices.getUserMedia({
+                audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: true },
+            });
+        } catch (_) {
+            mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        }
 
         sourceNode = audioCtx.createMediaStreamSource(mediaStream);
         processorNode = audioCtx.createScriptProcessor(4096, 1, 1);
+        muteGainNode = audioCtx.createGain ? audioCtx.createGain() : null;
+        if (muteGainNode) muteGainNode.gain.value = 0;
+
         processorNode.onaudioprocess = (ev) => {
             if (!isRecording) return;
             const input = ev.inputBuffer.getChannelData(0);
@@ -294,7 +338,12 @@ window.WarshVoiceRecorder = (() => {
         };
 
         sourceNode.connect(processorNode);
-        processorNode.connect(audioCtx.destination);
+        if (muteGainNode) {
+            processorNode.connect(muteGainNode);
+            muteGainNode.connect(audioCtx.destination);
+        } else {
+            processorNode.connect(audioCtx.destination);
+        }
         isRecording = true;
 
         if (useBrowserSR) {
@@ -327,6 +376,10 @@ window.WarshVoiceRecorder = (() => {
         if (processorNode) {
             try { processorNode.disconnect(); } catch (_) {}
             processorNode = null;
+        }
+        if (muteGainNode) {
+            try { muteGainNode.disconnect(); } catch (_) {}
+            muteGainNode = null;
         }
         if (sourceNode) {
             try { sourceNode.disconnect(); } catch (_) {}

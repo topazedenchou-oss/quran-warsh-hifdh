@@ -22,7 +22,7 @@ header('Content-Type: text/html; charset=utf-8');
       font-display: swap;
     }
   </style>
-  <link rel="stylesheet" href="./assets/css/app.css?v=2">
+  <link rel="stylesheet" href="./assets/css/app.css?v=3">
 </head>
 <body class="theme-sepia">
 
@@ -250,11 +250,11 @@ header('Content-Type: text/html; charset=utf-8');
   </div>
 
   <!-- Application Scripts -->
-  <script src="./assets/js/warshTajwid.js?v=2"></script>
-  <script src="./assets/js/wordMatcher.js?v=2"></script>
-  <script src="./assets/js/audioPlayer.js?v=2"></script>
-  <script src="./assets/js/voiceRecorder.js?v=2"></script>
-  <script src="./assets/js/app.js?v=2"></script>
+  <script src="./assets/js/warshTajwid.js?v=3"></script>
+  <script src="./assets/js/wordMatcher.js?v=3"></script>
+  <script src="./assets/js/audioPlayer.js?v=3"></script>
+  <script src="./assets/js/voiceRecorder.js?v=3"></script>
+  <script src="./assets/js/app.js?v=3"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
