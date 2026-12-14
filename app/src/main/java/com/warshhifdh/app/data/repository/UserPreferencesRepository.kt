@@ -41,6 +41,7 @@ class UserPreferencesRepository @Inject constructor(
         val RECOGNITION_ENGINE_MODE = stringPreferencesKey("recognition_engine_mode")
         val CUSTOM_GEMINI_API_KEY = stringPreferencesKey("custom_gemini_api_key")
         val CUSTOM_OPENROUTER_API_KEY = stringPreferencesKey("custom_openrouter_api_key")
+        val OPENROUTER_PAID_AUDIO_ENABLED = booleanPreferencesKey("openrouter_paid_audio_enabled")
         val TAJWID_COLORS_ENABLED = booleanPreferencesKey("tajwid_colors_enabled")
     }
 
@@ -71,6 +72,10 @@ class UserPreferencesRepository @Inject constructor(
     val effectiveOpenRouterApiKey: Flow<String> = context.dataStore.data.map { prefs ->
         val custom = prefs[Keys.CUSTOM_OPENROUTER_API_KEY]?.trim().orEmpty()
         custom.ifBlank { BuildConfig.DEFAULT_OPENROUTER_API_KEY.trim() }
+    }
+
+    val openRouterPaidAudioEnabled: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[Keys.OPENROUTER_PAID_AUDIO_ENABLED] ?: false
     }
 
     val tajwidColorsEnabled: Flow<Boolean> = context.dataStore.data.map { prefs ->
@@ -114,6 +119,12 @@ class UserPreferencesRepository @Inject constructor(
             } else {
                 prefs[Keys.CUSTOM_OPENROUTER_API_KEY] = trimmed
             }
+        }
+    }
+
+    suspend fun setOpenRouterPaidAudioEnabled(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.OPENROUTER_PAID_AUDIO_ENABLED] = enabled
         }
     }
 

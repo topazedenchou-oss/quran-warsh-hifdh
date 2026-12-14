@@ -29,6 +29,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -52,8 +53,9 @@ fun StartupModeScreen(
     lastMode: RecognitionEngineMode,
     effectiveGeminiApiKey: String,
     effectiveOpenRouterApiKey: String,
+    initialOpenRouterPaidAudio: Boolean,
     onSelectGemini: (customKeyOrBlank: String) -> Unit,
-    onSelectOpenRouter: (customKeyOrBlank: String) -> Unit,
+    onSelectOpenRouter: (customKeyOrBlank: String, paidAudio: Boolean) -> Unit,
     onSelectOffline: () -> Unit
 ) {
     var showGeminiKeyEditor by remember { mutableStateOf(false) }
@@ -62,6 +64,7 @@ fun StartupModeScreen(
 
     var showOrKeyEditor by remember { mutableStateOf(false) }
     var editedOrKey by remember(effectiveOpenRouterApiKey) { mutableStateOf(effectiveOpenRouterApiKey) }
+    var paidOrAudio by remember(initialOpenRouterPaidAudio) { mutableStateOf(initialOpenRouterPaidAudio) }
     val hasValidOrKey = editedOrKey.trim().isNotEmpty() || effectiveOpenRouterApiKey.trim().isNotEmpty()
 
     Surface(
@@ -254,6 +257,23 @@ fun StartupModeScreen(
                         )
                     }
 
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(R.string.startup_openrouter_paid_audio_toggle),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Switch(
+                            checked = paidOrAudio,
+                            onCheckedChange = { paidOrAudio = it }
+                        )
+                    }
+
                     FilledTonalButton(
                         enabled = hasValidOrKey,
                         onClick = {
@@ -262,7 +282,7 @@ fun StartupModeScreen(
                             } else {
                                 ""
                             }
-                            onSelectOpenRouter(keyToSave)
+                            onSelectOpenRouter(keyToSave, paidOrAudio)
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {

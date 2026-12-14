@@ -55,6 +55,7 @@ class MainActivity : ComponentActivity() {
                                 lastMode = uiState.recognitionEngineMode,
                                 effectiveGeminiApiKey = uiState.effectiveGeminiApiKey,
                                 effectiveOpenRouterApiKey = uiState.effectiveOpenRouterApiKey,
+                                initialOpenRouterPaidAudio = uiState.openRouterPaidAudioEnabled,
                                 onSelectGemini = { customKey ->
                                     mushafViewModel.selectStartupEngineMode(
                                         mode = RecognitionEngineMode.GEMINI_API,
@@ -62,10 +63,11 @@ class MainActivity : ComponentActivity() {
                                     )
                                     hasSelectedLaunchMode = true
                                 },
-                                onSelectOpenRouter = { customKey ->
+                                onSelectOpenRouter = { customKey, paidAudio ->
                                     mushafViewModel.selectStartupEngineMode(
                                         mode = RecognitionEngineMode.OPENROUTER_API,
-                                        customOpenRouterKey = customKey.ifBlank { null }
+                                        customOpenRouterKey = customKey.ifBlank { null },
+                                        openRouterPaidAudio = paidAudio
                                     )
                                     hasSelectedLaunchMode = true
                                 },

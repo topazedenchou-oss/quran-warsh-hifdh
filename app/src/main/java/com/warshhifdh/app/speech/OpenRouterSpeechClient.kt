@@ -33,9 +33,12 @@ class OpenRouterSpeechClient @Inject constructor() {
             "google/gemini-3.5-flash-lite",
             "google/gemini-3-flash-preview"
         )
-        private val FREE_TEXT_MODELS = listOf(
-            "meta/muse-ember-1.1:free",
-            "nvidia/nemotron-3.5-lightning:free"
+        val FREE_TEXT_MODELS = listOf(
+            "nvidia/nemotron-3.5-lightning:free",
+            "google/gemma-4-26b-a4b-it:free",
+            "google/gemma-4-31b-it:free",
+            "openrouter/free",
+            "meta/muse-ember-1.1:free"
         )
 
         fun buildAudioChatPayload(
@@ -72,18 +75,22 @@ class OpenRouterSpeechClient @Inject constructor() {
         fun buildTextChatPayload(
             model: String,
             prompt: String,
-            maxTokens: Int
+            maxTokens: Int,
+            disableReasoning: Boolean = true
         ): String {
             val msg = JSONObject()
                 .put("role", "user")
                 .put("content", prompt)
 
-            return JSONObject()
+            val root = JSONObject()
                 .put("model", model)
                 .put("temperature", 0.0)
                 .put("max_tokens", maxTokens)
                 .put("messages", JSONArray().put(msg))
-                .toString()
+            if (disableReasoning) {
+                root.put("reasoning", JSONObject().put("enabled", false))
+            }
+            return root.toString()
         }
 
         fun extractMessageText(responseJson: String): String {
@@ -174,20 +181,27 @@ class OpenRouterSpeechClient @Inject constructor() {
         transcript: String,
         expectedWords: List<HifdhWordItem>,
         lastEvaluatedIndex: Int,
+        missedWords: List<HifdhWordItem>,
         apiKey: String
     ): String = withContext(Dispatchers.IO) {
         if (transcript.isBlank() || apiKey.isBlank() || lastEvaluatedIndex < 0) return@withContext ""
         val snippet = expectedWords.take((lastEvaluatedIndex + 1).coerceAtMost(120))
             .joinToString(" ") { it.textWarsh }
+        val missedList = missedWords.take(12).joinToString("، ") { it.textWarsh }
         val prompt = """
-            قارن باختصار شديد بين نص التلاوة المسموع والنص القرآني (ورش) واذكر ملاحظة توجيهية واحدة بالعربية فقط (أقل من 25 كلمة).
+            أنت محفظ قرآن كريم (رواية ورش). قدّم ملاحظة توجيهية قصيرة بالعربية فقط (جملة أو جملتين، بدون إنجليزية) بناءً على المقارنة:
             النص المتوقع: $snippet
             النص المسموع: $transcript
+            الكلمات الناقصة أو المخطوء فيها: ${missedList.ifBlank { "لا توجد" }}
         """.trimIndent()
 
         for (model in FREE_TEXT_MODELS) {
-            val payload = buildTextChatPayload(model, prompt, maxTokens = 120)
-            val resp = callChatCompletions(apiKey, payload, timeoutMs = 12_000)
+            val payload = buildTextChatPayload(model, prompt, maxTokens = 220, disableReasoning = true)
+            var resp = callChatCompletions(apiKey, payload, timeoutMs = 12_000)
+            if (resp.httpCode == 400) {
+                val fallbackPayload = buildTextChatPayload(model, prompt, maxTokens = 220, disableReasoning = false)
+                resp = callChatCompletions(apiKey, fallbackPayload, timeoutMs = 12_000)
+            }
             if (resp.httpCode in 200..299 && resp.bodyText.isNotBlank()) {
                 return@withContext resp.bodyText.trim()
             }

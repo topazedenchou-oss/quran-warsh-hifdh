@@ -124,6 +124,7 @@ class HifdhViewModel @Inject constructor(
 
     private var currentGeminiApiKey: String = ""
     private var currentOpenRouterApiKey: String = ""
+    private var openRouterPaidAudioEnabled: Boolean = false
     private var recordingJob: Job? = null
     private var liveAnalyzerJob: Job? = null
     private var speechChannel: Channel<SpeechChunk>? = null
@@ -140,11 +141,20 @@ class HifdhViewModel @Inject constructor(
                 prefsRepository.recognitionEngineMode,
                 prefsRepository.effectiveGeminiApiKey,
                 prefsRepository.effectiveOpenRouterApiKey,
+                prefsRepository.openRouterPaidAudioEnabled,
                 prefsRepository.tajwidColorsEnabled,
                 prefsRepository.themeMode
-            ) { mode, geminiKey, orKey, tajwidEnabled, theme ->
+            ) { values ->
+                val mode = values[0] as RecognitionEngineMode
+                val geminiKey = values[1] as String
+                val orKey = values[2] as String
+                val paidOrAudio = values[3] as Boolean
+                val tajwidEnabled = values[4] as Boolean
+                val theme = values[5] as MushafThemeMode
+
                 currentGeminiApiKey = geminiKey
                 currentOpenRouterApiKey = orKey
+                openRouterPaidAudioEnabled = paidOrAudio
                 _uiState.update {
                     it.copy(
                         engineMode = mode,
@@ -158,6 +168,11 @@ class HifdhViewModel @Inject constructor(
         }
     }
 
+    private fun needsLocalWhisper(mode: RecognitionEngineMode): Boolean {
+        return mode == RecognitionEngineMode.OFFLINE_WHISPER ||
+            (mode == RecognitionEngineMode.OPENROUTER_API && !openRouterPaidAudioEnabled)
+    }
+
     fun selectEngineMode(mode: RecognitionEngineMode) {
         if (_uiState.value.isRecording || _uiState.value.isAnalyzing) return
         val resolvedMode = when (mode) {
@@ -168,7 +183,7 @@ class HifdhViewModel @Inject constructor(
         viewModelScope.launch {
             prefsRepository.setRecognitionEngineMode(resolvedMode)
             _uiState.update { it.copy(openRouterCreditRequired = false, geminiFallbackUsed = false) }
-            if (resolvedMode == RecognitionEngineMode.OFFLINE_WHISPER && voicePipeline.isModelAvailable()) {
+            if (needsLocalWhisper(resolvedMode) && voicePipeline.isModelAvailable()) {
                 launch(Dispatchers.IO) { voicePipeline.prepareModel() }
             }
         }
@@ -251,7 +266,7 @@ class HifdhViewModel @Inject constructor(
                     totalWordsCount = content.wordCount,
                     correctWordsCount = 0,
                     processedChunksCount = 0,
-                    isModelMissing = !voicePipeline.isModelAvailable() && it.engineMode == RecognitionEngineMode.OFFLINE_WHISPER,
+                    isModelMissing = !voicePipeline.isModelAvailable() && needsLocalWhisper(it.engineMode),
                     lastTranscript = "",
                     noSpeechDetected = false,
                     lastAccuracyPct = null,
@@ -266,7 +281,7 @@ class HifdhViewModel @Inject constructor(
                 )
             }
             applyMode(_uiState.value.mode)
-            if (_uiState.value.engineMode == RecognitionEngineMode.OFFLINE_WHISPER && voicePipeline.isModelAvailable()) {
+            if (needsLocalWhisper(_uiState.value.engineMode) && voicePipeline.isModelAvailable()) {
                 launch(Dispatchers.IO) {
                     voicePipeline.prepareModel()
                 }
@@ -429,8 +444,8 @@ class HifdhViewModel @Inject constructor(
 
         liveAnalyzerJob?.cancel()
         liveAnalyzerJob = viewModelScope.launch(Dispatchers.Default) {
-            var openRouterAudioBlocked = false
-            if (activeEngineMode == RecognitionEngineMode.OFFLINE_WHISPER && voicePipeline.isModelAvailable()) {
+            var openRouterAudioBlocked = !openRouterPaidAudioEnabled
+            if (needsLocalWhisper(activeEngineMode) && voicePipeline.isModelAvailable()) {
                 voicePipeline.prepareModel()
             }
             for (chunk in channel) {
@@ -806,11 +821,11 @@ class HifdhViewModel @Inject constructor(
             recordingJob = null
 
             speechChannel?.close()
-            if (activeMode == RecognitionEngineMode.OFFLINE_WHISPER) {
-                // En mode local, attendre la fin du petit reliquat en file pour éviter de relire tout le WAV
+            if (needsLocalWhisper(activeMode)) {
+                // En mode local ou OpenRouter gratuit (:free), attendre le petit reliquat local
                 liveAnalyzerJob?.join()
             } else {
-                // En mode cloud (Gemini / OpenRouter), annuler de suite les requêtes live résiduelles pour ne pas bloquer l'analyse finale
+                // En mode audio cloud direct, annuler les requêtes live résiduelles pour lancer l'analyse finale sans attendre
                 liveAnalyzerJob?.cancel()
             }
             speechChannel = null
@@ -837,7 +852,9 @@ class HifdhViewModel @Inject constructor(
                         _uiState.update { it.copy(geminiFallbackUsed = true) }
                     }
                 }
-            } else if (hasFile && activeMode == RecognitionEngineMode.OPENROUTER_API && currentOpenRouterApiKey.isNotBlank()) {
+            } else if (hasFile && activeMode == RecognitionEngineMode.OPENROUTER_API &&
+                openRouterPaidAudioEnabled && currentOpenRouterApiKey.isNotBlank()
+            ) {
                 val current = _uiState.value
                 when (
                     val res = openRouterSpeechClient.analyzeFullRecitation(
@@ -958,7 +975,9 @@ class HifdhViewModel @Inject constructor(
                     applyCloudAnalysis(res.data, analysisStartMs, openDialogAfter = true)
                     return@launch
                 }
-            } else if (activeMode == RecognitionEngineMode.OPENROUTER_API && currentOpenRouterApiKey.isNotBlank()) {
+            } else if (activeMode == RecognitionEngineMode.OPENROUTER_API &&
+                openRouterPaidAudioEnabled && currentOpenRouterApiKey.isNotBlank()
+            ) {
                 val res = openRouterSpeechClient.analyzeFullRecitation(
                     wavFile = file,
                     expectedWords = _uiState.value.words,
@@ -1008,13 +1027,14 @@ class HifdhViewModel @Inject constructor(
                 }
             }
             if (current.engineMode == RecognitionEngineMode.OPENROUTER_API &&
-                current.openRouterCreditRequired &&
                 currentOpenRouterApiKey.isNotBlank()
             ) {
+                val missedList = mergedWords.filter { it.state == WordState.ERROR }
                 feedback = openRouterSpeechClient.evaluateTranscriptFeedback(
                     transcript = effectiveTranscript,
                     expectedWords = current.words,
                     lastEvaluatedIndex = (aligned.nextCursorIndex - 1).coerceAtLeast(0),
+                    missedWords = missedList,
                     apiKey = currentOpenRouterApiKey
                 )
             }

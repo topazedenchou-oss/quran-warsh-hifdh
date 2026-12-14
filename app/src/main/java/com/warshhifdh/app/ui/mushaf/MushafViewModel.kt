@@ -39,6 +39,7 @@ data class MushafUiState(
     val recognitionEngineMode: RecognitionEngineMode = RecognitionEngineMode.OFFLINE_WHISPER,
     val effectiveGeminiApiKey: String = "",
     val effectiveOpenRouterApiKey: String = "",
+    val openRouterPaidAudioEnabled: Boolean = false,
     val tajwidColorsEnabled: Boolean = true,
     val isReady: Boolean = false
 )
@@ -72,6 +73,7 @@ class MushafViewModel @Inject constructor(
         prefsRepository.recognitionEngineMode,
         prefsRepository.effectiveGeminiApiKey,
         prefsRepository.effectiveOpenRouterApiKey,
+        prefsRepository.openRouterPaidAudioEnabled,
         prefsRepository.tajwidColorsEnabled
     ) { values ->
         val initPage = values[0] as Int
@@ -87,7 +89,8 @@ class MushafViewModel @Inject constructor(
         val engineMode = values[7] as RecognitionEngineMode
         val apiKey = values[8] as String
         val openRouterKey = values[9] as String
-        val tajwidEnabled = values[10] as Boolean
+        val openRouterPaidAudio = values[10] as Boolean
+        val tajwidEnabled = values[11] as Boolean
 
         val surahMap = surahs.associateBy { it.id }
         val bookmarkAyahs = if (bookmarkIds.isNotEmpty()) {
@@ -112,6 +115,7 @@ class MushafViewModel @Inject constructor(
             recognitionEngineMode = engineMode,
             effectiveGeminiApiKey = apiKey,
             effectiveOpenRouterApiKey = openRouterKey,
+            openRouterPaidAudioEnabled = openRouterPaidAudio,
             tajwidColorsEnabled = tajwidEnabled,
             isReady = ready
         )
@@ -159,7 +163,8 @@ class MushafViewModel @Inject constructor(
     fun selectStartupEngineMode(
         mode: RecognitionEngineMode,
         customGeminiKey: String? = null,
-        customOpenRouterKey: String? = null
+        customOpenRouterKey: String? = null,
+        openRouterPaidAudio: Boolean? = null
     ) {
         viewModelScope.launch {
             if (!customGeminiKey.isNullOrBlank()) {
@@ -167,6 +172,9 @@ class MushafViewModel @Inject constructor(
             }
             if (!customOpenRouterKey.isNullOrBlank()) {
                 prefsRepository.setCustomOpenRouterApiKey(customOpenRouterKey)
+            }
+            if (openRouterPaidAudio != null) {
+                prefsRepository.setOpenRouterPaidAudioEnabled(openRouterPaidAudio)
             }
             prefsRepository.setRecognitionEngineMode(mode)
         }

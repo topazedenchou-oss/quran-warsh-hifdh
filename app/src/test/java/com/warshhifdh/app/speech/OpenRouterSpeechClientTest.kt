@@ -2,6 +2,8 @@ package com.warshhifdh.app.speech
 
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -27,6 +29,32 @@ class OpenRouterSpeechClientTest {
         assertEquals("input_audio", audioPart.getString("type"))
         assertEquals("wav", audioPart.getJSONObject("input_audio").getString("format"))
         assertEquals("UklGRg==", audioPart.getJSONObject("input_audio").getString("data"))
+    }
+
+    @Test
+    fun buildTextChatPayloadSupportsReasoningToggleAndFreeModels() {
+        assertTrue(OpenRouterSpeechClient.FREE_TEXT_MODELS.first().endsWith(":free"))
+
+        val withNoReasoning = JSONObject(
+            OpenRouterSpeechClient.buildTextChatPayload(
+                model = "nvidia/nemotron-3.5-lightning:free",
+                prompt = "Check",
+                maxTokens = 200,
+                disableReasoning = true
+            )
+        )
+        assertTrue(withNoReasoning.has("reasoning"))
+        assertFalse(withNoReasoning.getJSONObject("reasoning").getBoolean("enabled"))
+
+        val plain = JSONObject(
+            OpenRouterSpeechClient.buildTextChatPayload(
+                model = "openrouter/free",
+                prompt = "Check",
+                maxTokens = 200,
+                disableReasoning = false
+            )
+        )
+        assertFalse(plain.has("reasoning"))
     }
 
     @Test

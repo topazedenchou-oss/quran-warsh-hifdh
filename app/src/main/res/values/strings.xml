@@ -117,13 +117,14 @@
     <string name="engine_badge_gemini">Gemini API</string>
     <string name="engine_badge_openrouter">OpenRouter</string>
     <string name="engine_badge_offline">محلي (Offline)</string>
-    <string name="startup_openrouter_title">وضع OpenRouter (سحابي متعدد)</string>
-    <string name="startup_openrouter_desc">يدعم نماذج صوتية سريعة (يتطلب رصيداً لا يقل عن 0.50$ للصوت في OpenRouter، أو يعمل بالتحليل الهجين)</string>
+    <string name="startup_openrouter_title">وضع OpenRouter المجاني (:free)</string>
+    <string name="startup_openrouter_desc">تحليل مجاني بدون رصيد عبر النماذج المجانية (:free) مع تفريغ صوتي محلي سريع</string>
+    <string name="startup_openrouter_paid_audio_toggle">إرسال الصوت مباشرة (يتطلب رصيد 0.50$)</string>
     <string name="startup_openrouter_key_ready">مفتاح OpenRouter جاهز ومفعّل ✓</string>
     <string name="startup_openrouter_key_missing">يرجى إدخال مفتاح OpenRouter للمتابعة</string>
     <string name="startup_openrouter_edit_key">تعديل مفتاح OpenRouter</string>
     <string name="startup_openrouter_key_label">مفتاح OpenRouter API</string>
-    <string name="startup_enter_openrouter">الدخول بوضع OpenRouter</string>
+    <string name="startup_enter_openrouter">الدخول بوضع OpenRouter المجاني</string>
     <string name="hifdh_openrouter_credit_notice">OpenRouter يتطلب رصيد 0.50$ على الأقل لتحليل الصوت؛ تم التحليل بالتسجيل المحلي + التقييم النصي.</string>
     <string name="tajwid_legend_title">ألوان التجويد (رواية ورش)</string>
     <string name="tajwid_toggle_label">تفعيل تلوين التجويد</string>
