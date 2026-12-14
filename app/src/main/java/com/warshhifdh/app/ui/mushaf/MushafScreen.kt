@@ -178,6 +178,7 @@ fun MushafScreen(
                 AudioPlayerBar(
                     audioState = audioState,
                     onTogglePlayPause = viewModel::togglePlayPause,
+                    onStop = viewModel::stopPlayback,
                     onNext = viewModel::nextAyah,
                     onPrev = viewModel::previousAyah,
                     onSelectReciter = viewModel::setReciter,

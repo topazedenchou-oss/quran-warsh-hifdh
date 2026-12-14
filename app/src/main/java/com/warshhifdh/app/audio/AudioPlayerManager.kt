@@ -292,6 +292,23 @@ class AudioPlayerManager @Inject constructor(
         }
     }
 
+    fun stopPlayback() {
+        controller?.let { ctrl ->
+            ctrl.stop()
+            ctrl.clearMediaItems()
+        }
+        currentAyahRepeatCounter = 1
+        _state.update {
+            it.copy(
+                isPlaying = false,
+                hasMedia = false,
+                activeAyahId = null,
+                loopStartAyahId = null,
+                loopEndAyahId = null
+            )
+        }
+    }
+
     fun nextAyah() {
         ensureController { ctrl ->
             if (ctrl.hasNextMediaItem()) ctrl.seekToNextMediaItem()

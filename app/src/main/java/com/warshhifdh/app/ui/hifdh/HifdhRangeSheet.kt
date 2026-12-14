@@ -1,5 +1,6 @@
 package com.warshhifdh.app.ui.hifdh
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -10,17 +11,22 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -31,13 +37,15 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -50,6 +58,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.warshhifdh.app.R
 import com.warshhifdh.app.data.local.entity.SurahEntity
@@ -61,35 +70,37 @@ import com.warshhifdh.app.domain.model.HifdhRangeSpec
 fun HifdhRangeSheet(
     currentPage: Int,
     activeRange: HifdhRangeSpec,
+    initialPrecisionPct: Int,
     surahs: List<SurahEntity>,
+    currentPageSurahIds: Set<Int>,
     firstDisplayedSurahId: Int,
     firstDisplayedAyahNumber: Int,
+    lastDisplayedSurahId: Int,
+    lastDisplayedAyahNumber: Int,
     onPreviewRange: suspend (HifdhRangeSpec) -> HifdhRangeContent,
-    onApplyRange: (HifdhRangeSpec) -> Unit,
+    onApplyRange: (HifdhRangeSpec, Int) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val surahsById = remember(surahs) { surahs.associateBy { it.id } }
 
     var usePageMode by remember {
-        mutableStateOf(activeRange is HifdhRangeSpec.PageRange && activeRange.maxWords == null && activeRange.startPage == activeRange.endPage)
+        mutableStateOf(false)
     }
 
     val initialAyahSpec = activeRange as? HifdhRangeSpec.AyahRange
     var startSurahId by remember {
-        mutableIntStateOf(initialAyahSpec?.startSurahId ?: firstDisplayedSurahId.coerceIn(1, 114))
+        mutableIntStateOf((initialAyahSpec?.startSurahId ?: firstDisplayedSurahId).coerceIn(1, 114))
     }
     var startAyah by remember {
-        mutableIntStateOf(initialAyahSpec?.startAyahNumber ?: firstDisplayedAyahNumber.coerceAtLeast(1))
+        mutableIntStateOf((initialAyahSpec?.startAyahNumber ?: firstDisplayedAyahNumber).coerceAtLeast(1))
     }
     var endSurahId by remember {
-        mutableIntStateOf(initialAyahSpec?.endSurahId ?: firstDisplayedSurahId.coerceIn(1, 114))
+        mutableIntStateOf((initialAyahSpec?.endSurahId ?: lastDisplayedSurahId).coerceIn(1, 114))
     }
     var endAyah by remember {
-        val maxAyah = surahsById[endSurahId]?.ayahCountWarsh ?: 7
-        mutableIntStateOf(
-            initialAyahSpec?.endAyahNumber
-                ?: (firstDisplayedAyahNumber + 9).coerceAtMost(maxAyah)
-        )
+        val maxAyah = surahsById[endSurahId]?.ayahCountWarsh ?: 286
+        mutableIntStateOf((initialAyahSpec?.endAyahNumber ?: lastDisplayedAyahNumber).coerceIn(1, maxAyah))
     }
 
     val initialPageSpec = activeRange as? HifdhRangeSpec.PageRange
@@ -102,6 +113,7 @@ fun HifdhRangeSheet(
     }
     var limitByWords by remember { mutableStateOf(initialMaxWords != null) }
     var maxWordsText by remember { mutableStateOf((initialMaxWords ?: 50).toString()) }
+    var selectedPrecisionPct by remember { mutableIntStateOf(initialPrecisionPct) }
 
     var pickingSurahForStart by remember { mutableStateOf<Boolean?>(null) }
 
@@ -135,10 +147,14 @@ fun HifdhRangeSheet(
         previewContent = onPreviewRange(candidateSpec)
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -149,6 +165,7 @@ fun HifdhRangeSheet(
                 fontWeight = FontWeight.Bold
             )
 
+            // Choix du mode de plage
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -190,17 +207,21 @@ fun HifdhRangeSheet(
                     FilterChip(
                         selected = false,
                         onClick = {
-                            onApplyRange(HifdhRangeSpec.PageRange(currentPage, currentPage))
+                            onApplyRange(
+                                HifdhRangeSpec.PageRange(currentPage, currentPage, parsedMaxWords),
+                                selectedPrecisionPct
+                            )
                         },
                         label = { Text(stringResource(R.string.hifdh_range_current_page)) }
                     )
                 }
 
-                // Départ
-                SurahAyahSelectorRow(
-                    title = stringResource(R.string.hifdh_range_start_surah),
+                // Départ — pleine largeur lisible
+                SurahAyahSelectorBlock(
+                    surahLabel = stringResource(R.string.hifdh_range_start_surah),
                     ayahLabel = stringResource(R.string.hifdh_range_start_ayah),
                     surah = surahsById[startSurahId],
+                    isOnCurrentPage = startSurahId in currentPageSurahIds,
                     ayahNumber = startAyah,
                     maxAyah = startSurahMaxAyah,
                     onPickSurah = { pickingSurahForStart = true },
@@ -212,11 +233,12 @@ fun HifdhRangeSheet(
                     }
                 )
 
-                // Arrivée
-                SurahAyahSelectorRow(
-                    title = stringResource(R.string.hifdh_range_end_surah),
+                // Arrivée — pleine largeur lisible
+                SurahAyahSelectorBlock(
+                    surahLabel = stringResource(R.string.hifdh_range_end_surah),
                     ayahLabel = stringResource(R.string.hifdh_range_end_ayah),
                     surah = surahsById[endSurahId],
+                    isOnCurrentPage = endSurahId in currentPageSurahIds,
                     ayahNumber = endAyah,
                     maxAyah = endSurahMaxAyah,
                     onPickSurah = { pickingSurahForStart = false },
@@ -225,10 +247,7 @@ fun HifdhRangeSheet(
                     }
                 )
             } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     NumberStepperField(
                         label = stringResource(R.string.hifdh_range_start_page),
                         value = startPage,
@@ -238,7 +257,7 @@ fun HifdhRangeSheet(
                             startPage = p
                             if (endPage < startPage) endPage = startPage
                         },
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.fillMaxWidth()
                     )
                     NumberStepperField(
                         label = stringResource(R.string.hifdh_range_end_page),
@@ -246,13 +265,14 @@ fun HifdhRangeSheet(
                         min = 1,
                         max = 604,
                         onValueChange = { p -> endPage = p },
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
             }
 
             HorizontalDivider()
 
+            // Limite par nombre de mots
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -290,6 +310,32 @@ fun HifdhRangeSheet(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+            }
+
+            HorizontalDivider()
+
+            // Précision du modèle (60 % par défaut + 70 / 80 / 90 %)
+            Text(
+                text = stringResource(R.string.hifdh_precision_title),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                listOf(60, 70, 80, 90).forEach { pct ->
+                    FilterChip(
+                        selected = selectedPrecisionPct == pct,
+                        onClick = { selectedPrecisionPct = pct },
+                        label = {
+                            Text(
+                                if (pct == 60) stringResource(R.string.hifdh_precision_default, pct)
+                                else stringResource(R.string.hifdh_precision_chip, pct)
+                            )
+                        }
+                    )
+                }
             }
 
             previewContent?.let { stats ->
@@ -332,7 +378,7 @@ fun HifdhRangeSheet(
 
             Button(
                 enabled = (previewContent?.wordCount ?: 0) > 0,
-                onClick = { onApplyRange(candidateSpec) },
+                onClick = { onApplyRange(candidateSpec, selectedPrecisionPct) },
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(stringResource(R.string.hifdh_range_apply))
@@ -342,8 +388,11 @@ fun HifdhRangeSheet(
     }
 
     pickingSurahForStart?.let { isStart ->
-        SurahPickerDialog(
+        val currentSelectedId = if (isStart) startSurahId else endSurahId
+        SurahSelect2Dialog(
             surahs = surahs,
+            selectedSurahId = currentSelectedId,
+            currentPageSurahIds = currentPageSurahIds,
             onSelect = { selected ->
                 if (isStart) {
                     startSurahId = selected.id
@@ -368,46 +417,81 @@ fun HifdhRangeSheet(
 }
 
 @Composable
-private fun SurahAyahSelectorRow(
-    title: String,
+private fun SurahAyahSelectorBlock(
+    surahLabel: String,
     ayahLabel: String,
     surah: SurahEntity?,
+    isOnCurrentPage: Boolean,
     ayahNumber: Int,
     maxAyah: Int,
     onPickSurah: () -> Unit,
     onAyahChange: (Int) -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-            text = title,
-            style = MaterialTheme.typography.labelMedium,
+            text = surahLabel,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
+        OutlinedCard(
+            shape = RoundedCornerShape(10.dp),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onPickSurah)
         ) {
-            OutlinedButton(
-                onClick = onPickSurah,
-                modifier = Modifier.weight(1.3f)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = if (surah != null) "${surah.id}. ${surah.nameAr}" else "...",
-                    maxLines = 1
-                )
-                Spacer(modifier = Modifier.width(4.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        Icons.Default.Search,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column {
+                        Text(
+                            text = if (surah != null) "${surah.id}. سورة ${surah.nameAr}" else "...",
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (surah != null) {
+                            val badge = if (isOnCurrentPage) {
+                                " • ${stringResource(R.string.hifdh_current_page_badge)}"
+                            } else {
+                                ""
+                            }
+                            Text(
+                                text = "${stringResource(R.string.ayah_count_label, surah.ayahCountWarsh)} • ${stringResource(R.string.page_label, surah.startPage)}$badge",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
                 Icon(Icons.Default.ArrowDropDown, contentDescription = null)
             }
-            NumberStepperField(
-                label = ayahLabel,
-                value = ayahNumber,
-                min = 1,
-                max = maxAyah,
-                onValueChange = onAyahChange,
-                modifier = Modifier.weight(1f)
-            )
         }
+
+        NumberStepperField(
+            label = "$ayahLabel (1–$maxAyah)",
+            value = ayahNumber,
+            min = 1,
+            max = maxAyah,
+            onValueChange = onAyahChange,
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 }
 
@@ -424,12 +508,14 @@ private fun NumberStepperField(
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(2.dp)
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        IconButton(
-            onClick = { if (value > min) onValueChange(value - 1) }
-        ) {
-            Icon(Icons.Default.Remove, contentDescription = null)
+        OutlinedCard(shape = RoundedCornerShape(8.dp)) {
+            IconButton(
+                onClick = { if (value > min) onValueChange(value - 1) }
+            ) {
+                Icon(Icons.Default.Remove, contentDescription = null)
+            }
         }
         OutlinedTextField(
             value = text,
@@ -440,34 +526,48 @@ private fun NumberStepperField(
                     if (parsed in min..max) onValueChange(parsed)
                 }
             },
-            label = { Text(label, maxLines = 1) },
+            label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             singleLine = true,
             modifier = Modifier.weight(1f)
         )
-        IconButton(
-            onClick = { if (value < max) onValueChange(value + 1) }
-        ) {
-            Icon(Icons.Default.Add, contentDescription = null)
+        OutlinedCard(shape = RoundedCornerShape(8.dp)) {
+            IconButton(
+                onClick = { if (value < max) onValueChange(value + 1) }
+            ) {
+                Icon(Icons.Default.Add, contentDescription = null)
+            }
         }
     }
 }
 
 @Composable
-private fun SurahPickerDialog(
+private fun SurahSelect2Dialog(
     surahs: List<SurahEntity>,
+    selectedSurahId: Int,
+    currentPageSurahIds: Set<Int>,
     onSelect: (SurahEntity) -> Unit,
     onDismiss: () -> Unit
 ) {
     var query by remember { mutableStateOf("") }
-    val filtered = remember(surahs, query) {
-        if (query.isBlank()) surahs
+    // Trier pour mettre en avant ou pré-scroller vers la sourate existante de la page
+    val orderedSurahs = remember(surahs, currentPageSurahIds) {
+        val currentOnes = surahs.filter { it.id in currentPageSurahIds }
+        val others = surahs.filter { it.id !in currentPageSurahIds }
+        currentOnes + others
+    }
+    val filtered = remember(orderedSurahs, query) {
+        if (query.isBlank()) orderedSurahs
         else surahs.filter {
             it.nameAr.contains(query, ignoreCase = true) ||
                 it.nameFr.contains(query, ignoreCase = true) ||
                 it.id.toString() == query.trim()
         }
     }
+    val initialIndex = remember(filtered, selectedSurahId) {
+        filtered.indexOfFirst { it.id == selectedSurahId }.coerceAtLeast(0)
+    }
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialIndex)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -477,22 +577,42 @@ private fun SurahPickerDialog(
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    placeholder = { Text(stringResource(R.string.tab_surahs)) },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    placeholder = { Text(stringResource(R.string.hifdh_surah_search_placeholder)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 340.dp)
+                        .heightIn(max = 360.dp)
                 ) {
                     items(filtered, key = { it.id }) { surah ->
+                        val isSelected = surah.id == selectedSurahId
+                        val isOnPage = surah.id in currentPageSurahIds
                         ListItem(
-                            headlineContent = { Text("${surah.id}. سورة ${surah.nameAr}") },
-                            supportingContent = {
-                                Text("${stringResource(R.string.ayah_count_label, surah.ayahCountWarsh)} • ${stringResource(R.string.page_label, surah.startPage)}")
+                            colors = ListItemDefaults.colors(
+                                containerColor = if (isSelected) {
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                                } else {
+                                    MaterialTheme.colorScheme.surface
+                                }
+                            ),
+                            headlineContent = {
+                                Text(
+                                    text = "${surah.id}. سورة ${surah.nameAr}",
+                                    fontWeight = if (isSelected || isOnPage) FontWeight.Bold else FontWeight.Normal
+                                )
                             },
+                            supportingContent = {
+                                val pageTag = if (isOnPage) " • ${stringResource(R.string.hifdh_current_page_badge)}" else ""
+                                Text("${stringResource(R.string.ayah_count_label, surah.ayahCountWarsh)} • ${stringResource(R.string.page_label, surah.startPage)}$pageTag")
+                            },
+                            trailingContent = if (isSelected) {
+                                { Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary) }
+                            } else null,
                             modifier = Modifier.clickable { onSelect(surah) }
                         )
                         HorizontalDivider()

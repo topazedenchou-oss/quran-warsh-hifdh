@@ -12,6 +12,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -40,6 +41,7 @@ import com.warshhifdh.app.audio.WarshReciters
 fun AudioPlayerBar(
     audioState: AudioPlaybackState,
     onTogglePlayPause: () -> Unit,
+    onStop: (() -> Unit)? = null,
     onNext: () -> Unit,
     onPrev: () -> Unit,
     onSelectReciter: (WarshReciter) -> Unit,
@@ -108,6 +110,14 @@ fun AudioPlayerBar(
                                 if (audioState.isPlaying) R.string.audio_pause else R.string.audio_play
                             )
                         )
+                    }
+                    if (onStop != null) {
+                        IconButton(onClick = onStop) {
+                            Icon(
+                                imageVector = Icons.Default.Stop,
+                                contentDescription = stringResource(R.string.audio_stop)
+                            )
+                        }
                     }
                     IconButton(onClick = onNext) {
                         Icon(

@@ -151,4 +151,18 @@ class WordMatcherTest {
         assertEquals(WordState.HIDDEN, result.updatedWords[165].state)
         assertEquals(WordState.HIDDEN, result.updatedWords.last().state)
     }
+
+    @Test
+    fun configurablePrecisionThresholdChangesMatchStrictness() {
+        val words = sampleWords("الْعَالَمِينَ")
+        // "العالمون" vs "العالمين" -> 1 substitution (ي/و cost 0.4) sur 8 chars => sim ~0.95 ;
+        // avec "العالمان" (ا/ي 0.4 + م/ن? non: العالمين vs العالمان = 0.4/8 = 0.95, testons un écart ~0.75)
+        // "الرحمن" (6) vs "الرحما" (6) -> 1 substitution ن/ا = 1.0 => sim = 5/6 = 0.833f
+        val rahman = sampleWords("الرَّحْمَٰنِ")
+        val defaultResult = WordMatcher(similarityThreshold = 0.60f).matchTranscript(rahman, 0, "الرحما")
+        val strict90Result = WordMatcher(similarityThreshold = 0.90f).matchTranscript(rahman, 0, "الرحما")
+
+        assertTrue(defaultResult.matchedAny)
+        assertFalse(strict90Result.matchedAny)
+    }
 }

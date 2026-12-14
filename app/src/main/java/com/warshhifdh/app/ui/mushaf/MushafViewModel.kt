@@ -158,6 +158,7 @@ class MushafViewModel @Inject constructor(
     }
 
     fun togglePlayPause() = audioPlayerManager.togglePlayPause()
+    fun stopPlayback() = audioPlayerManager.stopPlayback()
     fun nextAyah() = audioPlayerManager.nextAyah()
     fun previousAyah() = audioPlayerManager.previousAyah()
     fun setReciter(reciter: WarshReciter) = audioPlayerManager.setReciter(reciter)

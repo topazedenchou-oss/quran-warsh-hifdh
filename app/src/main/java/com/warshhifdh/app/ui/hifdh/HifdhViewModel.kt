@@ -2,7 +2,10 @@ package com.warshhifdh.app.ui.hifdh
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.warshhifdh.app.audio.AudioPlaybackState
 import com.warshhifdh.app.audio.AudioPlayerManager
+import com.warshhifdh.app.audio.WarshReciter
+import com.warshhifdh.app.data.local.entity.AyahEntity
 import com.warshhifdh.app.data.local.entity.SurahEntity
 import com.warshhifdh.app.data.repository.HifdhRangeContent
 import com.warshhifdh.app.data.repository.HifdhRepository
@@ -47,9 +50,12 @@ data class HifdhUiState(
     val pageNumber: Int = 1,
     val activeRange: HifdhRangeSpec = HifdhRangeSpec.PageRange(1),
     val rangeLabel: String = "",
+    val matchingPrecisionPct: Int = 60,
+    val hasConfirmedRange: Boolean = false,
     val surahNames: List<String> = emptyList(),
     val surahsById: Map<Int, SurahEntity> = emptyMap(),
     val allSurahs: List<SurahEntity> = emptyList(),
+    val currentPageSurahIds: Set<Int> = emptySet(),
     val totalAyahCount: Int = 0,
     val totalWordsCount: Int = 0,
     val correctWordsCount: Int = 0,
@@ -69,7 +75,11 @@ data class HifdhUiState(
     val lastSummary: SessionSummary? = null,
     val showSummaryDialog: Boolean = false,
     val showRangeSheet: Boolean = false,
-    val selectedErrorWord: HifdhWordItem? = null
+    val selectedErrorWord: HifdhWordItem? = null,
+    val audioSelectMode: Boolean = false,
+    val selectedAudioStartAyahId: Int? = null,
+    val selectedAudioEndAyahId: Int? = null,
+    val selectedAudioAyahIds: Set<Int> = emptySet()
 )
 
 @HiltViewModel
@@ -81,10 +91,11 @@ class HifdhViewModel @Inject constructor(
     private val audioPlayerManager: AudioPlayerManager
 ) : ViewModel() {
 
-    private val wordMatcher = WordMatcher()
+    private var wordMatcher = WordMatcher(similarityThreshold = 0.60f)
     private val _uiState = MutableStateFlow(HifdhUiState())
     val uiState: StateFlow<HifdhUiState> = _uiState.asStateFlow()
 
+    val audioState: StateFlow<AudioPlaybackState> = audioPlayerManager.state
     val isPlayingRecording: StateFlow<Boolean> = tasmiiPlayer.isPlaying
 
     private val _hapticErrorEvent = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
@@ -94,17 +105,40 @@ class HifdhViewModel @Inject constructor(
     private var liveAnalyzerJob: Job? = null
     private var speechChannel: Channel<SpeechChunk>? = null
     private var rawRangeWords: List<HifdhWordItem> = emptyList()
+    private var loadedAyahs: List<AyahEntity> = emptyList()
     private val ayahTimeRanges = mutableMapOf<Int, Pair<Int, Int>>()
     private val dismissedWordIds = mutableSetOf<Int>()
     private val committedChunkTexts = mutableListOf<String>()
     private var lastChunkTailTokens: List<String> = emptyList()
 
     fun loadPage(pageNumber: Int) {
-        loadRange(HifdhRangeSpec.PageRange(startPage = pageNumber, endPage = pageNumber))
+        loadRangeInternal(
+            spec = HifdhRangeSpec.PageRange(startPage = pageNumber, endPage = pageNumber),
+            precisionPct = _uiState.value.matchingPrecisionPct,
+            confirmed = false,
+            openSheet = true
+        )
     }
 
-    fun loadRange(spec: HifdhRangeSpec) {
+    fun applyConfiguredRange(spec: HifdhRangeSpec, precisionPct: Int) {
+        loadRangeInternal(
+            spec = spec,
+            precisionPct = precisionPct,
+            confirmed = true,
+            openSheet = false
+        )
+    }
+
+    private fun loadRangeInternal(
+        spec: HifdhRangeSpec,
+        precisionPct: Int,
+        confirmed: Boolean,
+        openSheet: Boolean
+    ) {
         stopAndResetRecording()
+        val clampedPrecision = precisionPct.coerceIn(50, 95)
+        wordMatcher = WordMatcher(similarityThreshold = clampedPrecision / 100f)
+
         viewModelScope.launch {
             val content = quranRepository.getHifdhRangeContent(spec)
             val allWords = content.words.map { w ->
@@ -123,12 +157,17 @@ class HifdhViewModel @Inject constructor(
                 )
             }
             rawRangeWords = allWords
+            loadedAyahs = content.words.map { it.ayahId }
+                .distinct()
+                .mapNotNull { content.ayahsById[it] }
+
             ayahTimeRanges.clear()
             dismissedWordIds.clear()
             committedChunkTexts.clear()
             lastChunkTailTokens = emptyList()
 
             val allSurahs = content.surahsById.values.sortedBy { it.id }
+            val pageSurahIds = loadedAyahs.map { it.surahId }.toSet()
             val label = buildRangeLabel(content)
 
             _uiState.update {
@@ -136,9 +175,12 @@ class HifdhViewModel @Inject constructor(
                     pageNumber = content.startPage,
                     activeRange = spec,
                     rangeLabel = label,
+                    matchingPrecisionPct = clampedPrecision,
+                    hasConfirmedRange = confirmed,
                     surahNames = content.surahNames,
                     surahsById = content.surahsById,
                     allSurahs = allSurahs,
+                    currentPageSurahIds = if (!confirmed) pageSurahIds else it.currentPageSurahIds,
                     totalAyahCount = content.ayahCount,
                     totalWordsCount = content.wordCount,
                     correctWordsCount = 0,
@@ -149,8 +191,12 @@ class HifdhViewModel @Inject constructor(
                     lastAccuracyPct = null,
                     lastSummary = null,
                     showSummaryDialog = false,
-                    showRangeSheet = false,
-                    selectedErrorWord = null
+                    showRangeSheet = openSheet,
+                    selectedErrorWord = null,
+                    audioSelectMode = false,
+                    selectedAudioStartAyahId = null,
+                    selectedAudioEndAyahId = null,
+                    selectedAudioAyahIds = emptySet()
                 )
             }
             applyMode(_uiState.value.mode)
@@ -281,6 +327,10 @@ class HifdhViewModel @Inject constructor(
 
     fun toggleRecording() {
         if (_uiState.value.isAnalyzing) return
+        if (!_uiState.value.hasConfirmedRange) {
+            _uiState.update { it.copy(showRangeSheet = true) }
+            return
+        }
         if (_uiState.value.isRecording) {
             pauseRecording()
         } else {
@@ -290,6 +340,7 @@ class HifdhViewModel @Inject constructor(
 
     private fun startOrResumeRecording() {
         tasmiiPlayer.stopAndRelease()
+        audioPlayerManager.stopPlayback()
         val shouldAppend = _uiState.value.isPaused
         if (!shouldAppend) {
             ayahTimeRanges.clear()
@@ -300,7 +351,6 @@ class HifdhViewModel @Inject constructor(
         }
 
         speechChannel?.close()
-        // Channel.UNLIMITED conserve tous les segments déjà dits pour ne jamais refaire le travail à la fin
         val channel = Channel<SpeechChunk>(Channel.UNLIMITED)
         speechChannel = channel
 
@@ -376,6 +426,7 @@ class HifdhViewModel @Inject constructor(
                 it.copy(
                     isRecording = true,
                     isPaused = false,
+                    audioSelectMode = false,
                     noSpeechDetected = false,
                     processedChunksCount = if (shouldAppend) it.processedChunksCount else 0,
                     lastTranscript = if (shouldAppend) it.lastTranscript else ""
@@ -466,11 +517,106 @@ class HifdhViewModel @Inject constructor(
         }
     }
 
+    // --- Audio sur sélection de texte / versets en mode Hifdh ---
+
+    fun toggleAudioSelectMode() {
+        if (_uiState.value.isRecording || _uiState.value.isAnalyzing) return
+        _uiState.update { it.copy(audioSelectMode = !it.audioSelectMode) }
+    }
+
+    fun onAyahSelectedForAudio(ayahId: Int, enterSelectMode: Boolean = false) {
+        if (_uiState.value.isRecording || _uiState.value.isAnalyzing) return
+        val orderedIds = loadedAyahs.map { it.id }
+        if (ayahId !in orderedIds) return
+
+        _uiState.update { state ->
+            val currentStart = state.selectedAudioStartAyahId
+            val currentEnd = state.selectedAudioEndAyahId
+            val (newStart, newEnd) = when {
+                currentStart == null -> ayahId to null
+                currentEnd == null && ayahId != currentStart -> {
+                    val idx1 = orderedIds.indexOf(currentStart)
+                    val idx2 = orderedIds.indexOf(ayahId)
+                    if (idx1 <= idx2) currentStart to ayahId else ayahId to currentStart
+                }
+                else -> ayahId to null
+            }
+
+            val selectedSet = computeSelectedAyahIds(orderedIds, newStart, newEnd)
+            state.copy(
+                audioSelectMode = if (enterSelectMode) true else state.audioSelectMode,
+                selectedAudioStartAyahId = newStart,
+                selectedAudioEndAyahId = newEnd,
+                selectedAudioAyahIds = selectedSet
+            )
+        }
+    }
+
+    private fun computeSelectedAyahIds(
+        orderedIds: List<Int>,
+        startId: Int?,
+        endId: Int?
+    ): Set<Int> {
+        if (startId == null) return emptySet()
+        val startIdx = orderedIds.indexOf(startId)
+        if (startIdx < 0) return emptySet()
+        if (endId == null) return setOf(startId)
+        val endIdx = orderedIds.indexOf(endId)
+        if (endIdx < 0) return setOf(startId)
+        val lo = minOf(startIdx, endIdx)
+        val hi = maxOf(startIdx, endIdx)
+        return orderedIds.subList(lo, hi + 1).toSet()
+    }
+
+    fun clearAudioSelection() {
+        _uiState.update {
+            it.copy(
+                audioSelectMode = false,
+                selectedAudioStartAyahId = null,
+                selectedAudioEndAyahId = null,
+                selectedAudioAyahIds = emptySet()
+            )
+        }
+    }
+
+    fun playSelectedAudio() {
+        if (_uiState.value.isRecording || loadedAyahs.isEmpty()) return
+        tasmiiPlayer.stopAndRelease()
+        val state = _uiState.value
+        val ayahsToPlay = if (state.selectedAudioAyahIds.isNotEmpty()) {
+            loadedAyahs.filter { it.id in state.selectedAudioAyahIds }
+        } else {
+            loadedAyahs
+        }
+        if (ayahsToPlay.isEmpty()) return
+        val surahMap = state.surahsById.mapValues { it.value.nameAr }
+        audioPlayerManager.playAyahs(
+            ayahs = ayahsToPlay,
+            startAyahId = ayahsToPlay.first().id,
+            surahNames = surahMap
+        )
+    }
+
+    fun toggleAudioPlayPause() = audioPlayerManager.togglePlayPause()
+    fun stopAudioPlayback() = audioPlayerManager.stopPlayback()
+    fun nextAudioAyah() = audioPlayerManager.nextAyah()
+    fun previousAudioAyah() = audioPlayerManager.previousAyah()
+    fun setReciter(reciter: WarshReciter) = audioPlayerManager.setReciter(reciter)
+    fun setSpeed(speed: Float) = audioPlayerManager.setSpeed(speed)
+    fun cycleRepeatPerAyah() = audioPlayerManager.cycleRepeatPerAyah()
+    fun setLoopStart() = audioPlayerManager.setLoopStart(audioState.value.activeAyahId)
+    fun setLoopEnd() = audioPlayerManager.setLoopEnd(audioState.value.activeAyahId)
+    fun clearLoop() = audioPlayerManager.clearLoop()
+
+    // --- Réécoute & Correction ---
+
     fun togglePlayMyRecording() {
+        audioPlayerManager.stopPlayback()
         tasmiiPlayer.togglePlay(voicePipeline.getRecordingFile())
     }
 
     fun playUserSegmentForAyah(ayahId: Int) {
+        audioPlayerManager.stopPlayback()
         val file = voicePipeline.getRecordingFile()
         if (!file.exists() || file.length() <= 44L) return
         val range = ayahTimeRanges[ayahId]
@@ -526,6 +672,10 @@ class HifdhViewModel @Inject constructor(
 
     fun finishAndAnalyzeSession() {
         if (_uiState.value.isAnalyzing) return
+        if (!_uiState.value.hasConfirmedRange) {
+            _uiState.update { it.copy(showRangeSheet = true) }
+            return
+        }
         viewModelScope.launch {
             val analysisStartMs = System.currentTimeMillis()
             val file = voicePipeline.getRecordingFile()
@@ -540,12 +690,10 @@ class HifdhViewModel @Inject constructor(
                 )
             }
 
-            // 1. Arrêter le micro : AudioRecorder.finally pousse le reliquat final (tail) dans speechChannel
             recordingJob?.cancel()
             recordingJob?.join()
             recordingJob = null
 
-            // 2. Fermer le channel et attendre uniquement le traitement du reliquat déjà en file
             speechChannel?.close()
             liveAnalyzerJob?.join()
             speechChannel = null
@@ -584,7 +732,7 @@ class HifdhViewModel @Inject constructor(
     }
 
     fun reanalyzeFullRecording() {
-        if (_uiState.value.isAnalyzing) return
+        if (_uiState.value.isAnalyzing || !_uiState.value.hasConfirmedRange) return
         val file = voicePipeline.getRecordingFile()
         if (!file.exists() || file.length() <= 44L) return
 
@@ -692,6 +840,7 @@ class HifdhViewModel @Inject constructor(
         speechChannel?.close()
         liveAnalyzerJob?.cancel()
         tasmiiPlayer.stopAndRelease()
+        audioPlayerManager.stopPlayback()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             voicePipeline.releaseEngine()
         }
