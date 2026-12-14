@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.warshhifdh.app.BuildConfig
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -22,6 +23,11 @@ enum class MushafThemeMode {
     OLED_DARK
 }
 
+enum class RecognitionEngineMode {
+    OFFLINE_WHISPER,
+    GEMINI_API
+}
+
 @Singleton
 class UserPreferencesRepository @Inject constructor(
     @ApplicationContext private val context: Context
@@ -30,6 +36,8 @@ class UserPreferencesRepository @Inject constructor(
         val LAST_PAGE = intPreferencesKey("last_page")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val BOOKMARKED_AYAHS = stringSetPreferencesKey("bookmarked_ayahs")
+        val RECOGNITION_ENGINE_MODE = stringPreferencesKey("recognition_engine_mode")
+        val CUSTOM_GEMINI_API_KEY = stringPreferencesKey("custom_gemini_api_key")
     }
 
     val lastPage: Flow<Int> = context.dataStore.data.map { prefs ->
@@ -45,6 +53,17 @@ class UserPreferencesRepository @Inject constructor(
         prefs[Keys.BOOKMARKED_AYAHS]?.mapNotNull { it.toIntOrNull() }?.toSet() ?: emptySet()
     }
 
+    val recognitionEngineMode: Flow<RecognitionEngineMode> = context.dataStore.data.map { prefs ->
+        val raw = prefs[Keys.RECOGNITION_ENGINE_MODE] ?: RecognitionEngineMode.OFFLINE_WHISPER.name
+        runCatching { RecognitionEngineMode.valueOf(raw) }
+            .getOrDefault(RecognitionEngineMode.OFFLINE_WHISPER)
+    }
+
+    val effectiveGeminiApiKey: Flow<String> = context.dataStore.data.map { prefs ->
+        val custom = prefs[Keys.CUSTOM_GEMINI_API_KEY]?.trim().orEmpty()
+        custom.ifBlank { BuildConfig.DEFAULT_GEMINI_API_KEY.trim() }
+    }
+
     suspend fun setLastPage(pageNumber: Int) {
         context.dataStore.edit { prefs ->
             prefs[Keys.LAST_PAGE] = pageNumber.coerceIn(1, 604)
@@ -54,6 +73,23 @@ class UserPreferencesRepository @Inject constructor(
     suspend fun setThemeMode(mode: MushafThemeMode) {
         context.dataStore.edit { prefs ->
             prefs[Keys.THEME_MODE] = mode.name
+        }
+    }
+
+    suspend fun setRecognitionEngineMode(mode: RecognitionEngineMode) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.RECOGNITION_ENGINE_MODE] = mode.name
+        }
+    }
+
+    suspend fun setCustomGeminiApiKey(apiKey: String) {
+        context.dataStore.edit { prefs ->
+            val trimmed = apiKey.trim()
+            if (trimmed.isBlank()) {
+                prefs.remove(Keys.CUSTOM_GEMINI_API_KEY)
+            } else {
+                prefs[Keys.CUSTOM_GEMINI_API_KEY] = trimmed
+            }
         }
     }
 

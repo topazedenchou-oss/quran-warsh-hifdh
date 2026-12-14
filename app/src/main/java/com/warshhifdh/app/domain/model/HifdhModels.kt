@@ -39,5 +39,6 @@ data class HifdhWordItem(
     val state: WordState,
     val surahId: Int = 1,
     val ayahNumber: Int = 1,
-    val pageNumber: Int = 1
+    val pageNumber: Int = 1,
+    val errorReason: String? = null
 )

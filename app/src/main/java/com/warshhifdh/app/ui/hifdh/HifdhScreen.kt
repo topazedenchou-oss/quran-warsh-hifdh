@@ -33,9 +33,11 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Headset
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlayCircleOutline
 import androidx.compose.material.icons.filled.RecordVoiceOver
@@ -84,6 +86,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.warshhifdh.app.R
+import com.warshhifdh.app.data.repository.RecognitionEngineMode
 import com.warshhifdh.app.domain.model.HifdhMode
 import com.warshhifdh.app.domain.model.HifdhWordItem
 import com.warshhifdh.app.domain.model.WordState
@@ -153,6 +156,34 @@ fun HifdhScreen(
                     )
                 },
                 actions = {
+                    FilterChip(
+                        selected = uiState.engineMode == RecognitionEngineMode.GEMINI_API,
+                        enabled = !uiState.isRecording && !uiState.isAnalyzing && uiState.hasGeminiKey,
+                        onClick = viewModel::toggleEngineMode,
+                        leadingIcon = {
+                            Icon(
+                                imageVector = if (uiState.engineMode == RecognitionEngineMode.GEMINI_API) {
+                                    Icons.Default.CloudDone
+                                } else {
+                                    Icons.Default.PhoneAndroid
+                                },
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        label = {
+                            Text(
+                                stringResource(
+                                    if (uiState.engineMode == RecognitionEngineMode.GEMINI_API) {
+                                        R.string.engine_badge_gemini
+                                    } else {
+                                        R.string.engine_badge_offline
+                                    }
+                                ),
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                        }
+                    )
                     IconButton(
                         enabled = !uiState.isRecording && !uiState.isAnalyzing,
                         onClick = viewModel::openRangeSheet
@@ -579,6 +610,22 @@ fun HifdhScreen(
                                 maxLines = 3
                             )
                         }
+                        if (uiState.geminiFallbackUsed) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = stringResource(R.string.hifdh_gemini_fallback_notice),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFFEF6C00)
+                            )
+                        }
+                        if (uiState.geminiFeedback.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = stringResource(R.string.hifdh_gemini_feedback_label, uiState.geminiFeedback),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
                     }
                 }
             }
@@ -803,6 +850,14 @@ fun HifdhScreen(
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
                 )
+                errWord.errorReason?.takeIf { it.isNotBlank() }?.let { reason ->
+                    Text(
+                        text = reason,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFFD32F2F),
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
+                    )
+                }
                 HorizontalDivider()
 
                 if (uiState.hasRecording) {

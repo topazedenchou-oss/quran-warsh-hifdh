@@ -11,6 +11,7 @@ import com.warshhifdh.app.data.local.entity.SurahEntity
 import com.warshhifdh.app.data.repository.MushafThemeMode
 import com.warshhifdh.app.data.repository.PageContent
 import com.warshhifdh.app.data.repository.QuranRepository
+import com.warshhifdh.app.data.repository.RecognitionEngineMode
 import com.warshhifdh.app.data.repository.UserPreferencesRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,6 +36,8 @@ data class MushafUiState(
     val hizbThumnList: List<HizbThumnEntry> = emptyList(),
     val bookmarkedAyahIds: Set<Int> = emptySet(),
     val bookmarks: List<BookmarkItem> = emptyList(),
+    val recognitionEngineMode: RecognitionEngineMode = RecognitionEngineMode.OFFLINE_WHISPER,
+    val effectiveGeminiApiKey: String = "",
     val isReady: Boolean = false
 )
 
@@ -63,7 +66,9 @@ class MushafViewModel @Inject constructor(
         _surahs,
         _hizbThumnList,
         prefsRepository.bookmarkedAyahIds,
-        _isReady
+        _isReady,
+        prefsRepository.recognitionEngineMode,
+        prefsRepository.effectiveGeminiApiKey
     ) { values ->
         val initPage = values[0] as Int
         val currPage = values[1] as Int
@@ -75,6 +80,8 @@ class MushafViewModel @Inject constructor(
         @Suppress("UNCHECKED_CAST")
         val bookmarkIds = values[5] as Set<Int>
         val ready = values[6] as Boolean
+        val engineMode = values[7] as RecognitionEngineMode
+        val apiKey = values[8] as String
 
         val surahMap = surahs.associateBy { it.id }
         val bookmarkAyahs = if (bookmarkIds.isNotEmpty()) {
@@ -96,6 +103,8 @@ class MushafViewModel @Inject constructor(
             hizbThumnList = hizbList,
             bookmarkedAyahIds = bookmarkIds,
             bookmarks = bookmarkAyahs,
+            recognitionEngineMode = engineMode,
+            effectiveGeminiApiKey = apiKey,
             isReady = ready
         )
     }.stateIn(
@@ -136,6 +145,15 @@ class MushafViewModel @Inject constructor(
     fun setThemeMode(mode: MushafThemeMode) {
         viewModelScope.launch {
             prefsRepository.setThemeMode(mode)
+        }
+    }
+
+    fun selectStartupEngineMode(mode: RecognitionEngineMode, customKey: String? = null) {
+        viewModelScope.launch {
+            if (!customKey.isNullOrBlank()) {
+                prefsRepository.setCustomGeminiApiKey(customKey)
+            }
+            prefsRepository.setRecognitionEngineMode(mode)
         }
     }
 

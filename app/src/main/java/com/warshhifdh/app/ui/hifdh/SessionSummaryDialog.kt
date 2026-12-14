@@ -79,6 +79,14 @@ fun SessionSummaryDialog(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+                if (summary.geminiFeedback.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = stringResource(R.string.hifdh_gemini_feedback_label, summary.geminiFeedback),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
 
                 if (hasRecording) {
                     Spacer(modifier = Modifier.height(10.dp))
