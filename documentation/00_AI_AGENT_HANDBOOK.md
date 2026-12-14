@@ -114,3 +114,4 @@ powershell -ExecutionPolicy Bypass -File scripts\package_web.ps1
 3. [03_SPEECH_WHISPER_AND_HIFDH.md](./03_SPEECH_WHISPER_AND_HIFDH.md) — Choix des 3 moteurs (`Offline Whisper`, `Gemini API`, `OpenRouter`), pipeline VAD incrémental, `WordMatcher` en bande, formulaire `HifdhRangeSheet` et UX Hifdh.
 4. [04_LESSONS_LEARNED_AND_PITFALLS.md](./04_LESSONS_LEARNED_AND_PITFALLS.md) — Catalogue des bugs passés résolus, observations API en direct et règles strictes.
 5. [05_CPANEL_DEPLOYMENT.md](./05_CPANEL_DEPLOYMENT.md) — Guide complet de déploiement PHP 8 + SQLite sur cPanel (File Manager, `config.local.php`, SSL et `/api/health.php`).
+6. [06_WEB_HIFDH_PIPELINE.md](./06_WEB_HIFDH_PIPELINE.md) — Fonctionnement détaillé du mode Hifdh Web (VAD temps réel, *tafrigh* final `gemini_analyze`, replis mobiles iOS/Android, alignement `WordMatcher` et modes `EMPTY_PAGE` / `FIRST_WORDS` / `BLANKS`).
