@@ -38,7 +38,7 @@ hifdh/
 │   ├── config.example.php         # Modèle de configuration clés API (copier en config.local.php ignoré par Git)
 │   ├── .htaccess                  # Protection HTTP des secrets, includes/ et storage/
 │   ├── includes/                  # bootstrap.php, QuranRepository.php (PDO SQLite lecture seule sur quran_warsh.db)
-│   ├── api/                       # Endpoints REST JSON : page.php, index_data.php, range.php, font.php, speech.php
+│   ├── api/                       # Endpoints REST JSON : page.php, index_data.php, range.php, font.php, speech.php, health.php
 │   └── assets/                    # css/app.css + js/{warshTajwid,wordMatcher,audioPlayer,voiceRecorder,app}.js
 ├── app/
 │   ├── build.gradle.kts           # AGP 8.5.2, Kotlin 2.0.20, Compose BOM, Hilt 2.52, Room 2.6.1, Media3 1.4.1, BuildConfig
