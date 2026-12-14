@@ -41,7 +41,8 @@ Java_com_warshhifdh_app_speech_WhisperEngine_transcribeNative(
         JNIEnv *env,
         jobject /* thiz */,
         jlong context_ptr,
-        jfloatArray pcm_data) {
+        jfloatArray pcm_data,
+        jstring prompt_text) {
     auto *ctx = reinterpret_cast<struct whisper_context *>(context_ptr);
     if (!ctx || !pcm_data) {
         return env->NewStringUTF("");
@@ -55,9 +56,18 @@ Java_com_warshhifdh_app_speech_WhisperEngine_transcribeNative(
     std::vector<float> samples(static_cast<size_t>(len));
     env->GetFloatArrayRegion(pcm_data, 0, len, samples.data());
 
+    const char *promptCStr = prompt_text ? env->GetStringUTFChars(prompt_text, nullptr) : nullptr;
+    const std::string promptStr = (promptCStr && promptCStr[0] != '\0')
+        ? std::string(promptCStr)
+        : std::string("بسم الله الرحمن الرحيم");
+    if (promptCStr) {
+        env->ReleaseStringUTFChars(prompt_text, promptCStr);
+    }
+
     struct whisper_full_params wparams = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
     const unsigned int hwThreads = std::thread::hardware_concurrency();
-    const int nThreads = hwThreads > 2 ? std::min(6, static_cast<int>(hwThreads) - 1) : 4;
+    // Cap to 4 threads so ARM64 big.LITTLE chips avoid slow LITTLE-core sync barriers
+    const int nThreads = hwThreads >= 6 ? 4 : std::max(2, static_cast<int>(hwThreads) - 1);
     wparams.n_threads = nThreads;
     wparams.language = "ar";
     wparams.translate = false;
@@ -65,12 +75,13 @@ Java_com_warshhifdh_app_speech_WhisperEngine_transcribeNative(
     wparams.single_segment = false;
     wparams.no_timestamps = true;
     wparams.suppress_blank = true;
+    wparams.suppress_non_speech_tokens = true;
     wparams.greedy.best_of = 1;
     const double durationSec = static_cast<double>(len) / 16000.0;
     wparams.audio_ctx = (durationSec < 25.0)
         ? std::min(1500, std::max(128, static_cast<int>(durationSec * 50.0) + 64))
         : 0;
-    wparams.initial_prompt = "بسم الله الرحمن الرحيم";
+    wparams.initial_prompt = promptStr.c_str();
     wparams.print_progress = false;
     wparams.print_realtime = false;
     wparams.print_timestamps = false;

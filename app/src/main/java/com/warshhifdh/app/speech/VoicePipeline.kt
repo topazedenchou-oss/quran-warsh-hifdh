@@ -19,25 +19,28 @@ class VoicePipeline @Inject constructor(
 
     suspend fun prepareModel(): Boolean = whisperEngine.ensureInitialized()
 
-    suspend fun recordWithLiveWindows(
+    suspend fun recordWithIncrementalChunks(
         append: Boolean,
         onDurationSeconds: (Int) -> Unit,
-        onSpeechWindow: (SpeechWindow) -> Unit
+        onSpeechChunk: (SpeechChunk) -> Unit
     ) {
-        recorder.recordToWavWithLiveWindows(
+        recorder.recordToWavWithIncrementalChunks(
             outputFile = getRecordingFile(),
             append = append,
             onDurationSeconds = onDurationSeconds,
-            onSpeechWindow = onSpeechWindow
+            onSpeechChunk = onSpeechChunk
         )
     }
 
-    suspend fun transcribeWindow(samples: FloatArray): String {
-        return whisperEngine.transcribe(samples)
+    suspend fun transcribeChunk(
+        samples: FloatArray,
+        prompt: String = WhisperEngine.DEFAULT_PROMPT
+    ): String {
+        return whisperEngine.transcribe(samples, prompt)
     }
 
-    suspend fun transcribeRecordedFile(): String {
-        return whisperEngine.transcribeWavFile(getRecordingFile())
+    suspend fun transcribeRecordedFile(prompt: String = WhisperEngine.DEFAULT_PROMPT): String {
+        return whisperEngine.transcribeWavFile(getRecordingFile(), prompt)
     }
 
     suspend fun releaseEngine() {

@@ -62,6 +62,8 @@ import com.warshhifdh.app.data.repository.MushafThemeMode
 import com.warshhifdh.app.data.repository.PageContent
 import com.warshhifdh.app.ui.components.AudioPlayerBar
 import com.warshhifdh.app.ui.components.AyahActionBottomSheet
+import com.warshhifdh.app.ui.components.SurahHeaderBanner
+import com.warshhifdh.app.ui.components.toArabicIndicDigits
 import com.warshhifdh.app.ui.navigation.IndexBottomSheet
 import com.warshhifdh.app.ui.theme.rememberWarshFontFamily
 import kotlinx.coroutines.launch
@@ -321,6 +323,19 @@ private fun MushafPageView(
             .mapValues { (_, list) -> list.maxByOrNull { it.wordIndex }?.id }
 
         content.lines.toSortedMap().forEach { (_, lineWords) ->
+            val firstWord = lineWords.firstOrNull()
+            val firstLineAyah = firstWord?.let { ayahsById[it.ayahId] }
+            if (firstWord != null && firstLineAyah != null &&
+                firstLineAyah.ayahNumber == 1 && firstWord.wordIndex == 1
+            ) {
+                val surah = content.surahsById[firstLineAyah.surahId]
+                SurahHeaderBanner(
+                    surahNameAr = surah?.nameAr ?: "",
+                    ayahCount = surah?.ayahCountWarsh,
+                    showBasmala = firstLineAyah.surahId != 9,
+                    warshFont = warshFont
+                )
+            }
             val segments = groupWordsByAyah(lineWords)
             FlowRow(
                 modifier = Modifier
@@ -387,11 +402,4 @@ private fun groupWordsByAyah(words: List<WordEntity>): List<Pair<Int, List<WordE
         }
     }
     return result
-}
-
-private fun toArabicIndicDigits(number: Int): String {
-    val arabicDigits = charArrayOf('٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩')
-    return number.toString().map { ch ->
-        if (ch in '0'..'9') arabicDigits[ch - '0'] else ch
-    }.joinToString("")
 }

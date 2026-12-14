@@ -18,6 +18,7 @@ class WhisperEngine @Inject constructor(
     companion object {
         const val ASSET_MODEL_PATH = "models/ggml-whisper-base-ar-quran-q8_0.bin"
         const val LOCAL_MODEL_NAME = "ggml-whisper-base-ar-quran-q8_0.bin"
+        const val DEFAULT_PROMPT = "بسم الله الرحمن الرحيم"
 
         init {
             runCatching { System.loadLibrary("whisper_jni") }
@@ -29,7 +30,11 @@ class WhisperEngine @Inject constructor(
     private var contextPtr: Long = 0L
 
     private external fun initContextNative(modelPath: String): Long
-    private external fun transcribeNative(contextPtr: Long, pcmFloatArray: FloatArray): String
+    private external fun transcribeNative(
+        contextPtr: Long,
+        pcmFloatArray: FloatArray,
+        promptText: String
+    ): String
     private external fun freeContextNative(contextPtr: Long)
 
     suspend fun ensureInitialized(): Boolean = withContext(Dispatchers.IO) {
@@ -42,21 +47,30 @@ class WhisperEngine @Inject constructor(
         }
     }
 
-    suspend fun transcribe(pcmFloatArray: FloatArray): String = withContext(Dispatchers.Default) {
+    suspend fun transcribe(
+        pcmFloatArray: FloatArray,
+        prompt: String = DEFAULT_PROMPT
+    ): String = withContext(Dispatchers.Default) {
         if (pcmFloatArray.isEmpty()) return@withContext ""
+        val effectivePrompt = prompt.ifBlank { DEFAULT_PROMPT }
         mutex.withLock {
             val ptr = contextPtr
             if (ptr == 0L) return@withContext ""
-            runCatching { transcribeNative(ptr, pcmFloatArray) }.getOrDefault("").trim()
+            runCatching { transcribeNative(ptr, pcmFloatArray, effectivePrompt) }
+                .getOrDefault("")
+                .trim()
         }
     }
 
-    suspend fun transcribeWavFile(wavFile: File): String = withContext(Dispatchers.IO) {
+    suspend fun transcribeWavFile(
+        wavFile: File,
+        prompt: String = DEFAULT_PROMPT
+    ): String = withContext(Dispatchers.IO) {
         val raw = AudioRecorder.readWavAsFloatArray(wavFile)
         if (raw.isEmpty()) return@withContext ""
         val trimmed = trimSilence(raw)
         if (trimmed.isEmpty()) return@withContext ""
-        transcribe(trimmed)
+        transcribe(trimmed, prompt)
     }
 
     private fun trimSilence(samples: FloatArray, threshold: Float = 0.008f): FloatArray {

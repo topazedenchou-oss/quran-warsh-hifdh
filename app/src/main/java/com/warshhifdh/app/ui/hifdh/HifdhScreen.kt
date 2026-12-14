@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RecordVoiceOver
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -76,7 +77,10 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.warshhifdh.app.R
 import com.warshhifdh.app.domain.model.HifdhMode
+import com.warshhifdh.app.domain.model.HifdhWordItem
 import com.warshhifdh.app.domain.model.WordState
+import com.warshhifdh.app.ui.components.SurahHeaderBanner
+import com.warshhifdh.app.ui.components.toArabicIndicDigits
 import com.warshhifdh.app.ui.theme.rememberWarshFontFamily
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -136,6 +140,17 @@ fun HifdhScreen(
                         text = "${stringResource(R.string.hifdh_title)} • ${stringResource(R.string.page_label, uiState.pageNumber)}",
                         fontWeight = FontWeight.Bold
                     )
+                },
+                actions = {
+                    IconButton(
+                        enabled = !uiState.isRecording && !uiState.isAnalyzing,
+                        onClick = viewModel::openRangeSheet
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Tune,
+                            contentDescription = stringResource(R.string.hifdh_select_range)
+                        )
+                    }
                 }
             )
         },
@@ -171,7 +186,7 @@ fun HifdhScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Button(
-                            enabled = !uiState.isAnalyzing,
+                            enabled = !uiState.isAnalyzing && uiState.words.isNotEmpty(),
                             onClick = {
                                 val hasPerm = ContextCompat.checkSelfPermission(
                                     context,
@@ -211,7 +226,7 @@ fun HifdhScreen(
                         }
 
                         FilledTonalButton(
-                            enabled = !uiState.isAnalyzing,
+                            enabled = !uiState.isAnalyzing && uiState.words.isNotEmpty(),
                             onClick = viewModel::revealHint
                         ) {
                             Icon(Icons.Default.Visibility, contentDescription = null)
@@ -220,7 +235,7 @@ fun HifdhScreen(
                         }
 
                         OutlinedButton(
-                            enabled = !uiState.isAnalyzing,
+                            enabled = !uiState.isAnalyzing && uiState.words.isNotEmpty(),
                             onClick = viewModel::finishAndAnalyzeSession
                         ) {
                             if (uiState.isAnalyzing) {
@@ -246,6 +261,51 @@ fun HifdhScreen(
                 .padding(horizontal = 16.dp, vertical = 8.dp)
                 .verticalScroll(rememberScrollState())
         ) {
+            // Carte récapitulative du مقطع (Plage) + bouton تحديد النطاق
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f)
+                ),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = uiState.rangeLabel.ifBlank {
+                                stringResource(R.string.page_label, uiState.pageNumber)
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "${stringResource(R.string.ayah_count_label, uiState.totalAyahCount)} • ${uiState.totalWordsCount} كلمة",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    FilledTonalButton(
+                        enabled = !uiState.isRecording && !uiState.isAnalyzing,
+                        onClick = viewModel::openRangeSheet
+                    ) {
+                        Icon(
+                            Icons.Default.Tune,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.padding(3.dp))
+                        Text(stringResource(R.string.hifdh_select_range))
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -293,16 +353,40 @@ fun HifdhScreen(
                                     fontWeight = FontWeight.SemiBold
                                 )
                             }
-                            uiState.isRecording -> Text(
-                                text = stringResource(R.string.hifdh_recording_timer, mins, secs),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color(0xFFC62828),
-                                fontWeight = FontWeight.Bold
-                            )
+                            uiState.isRecording -> Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.hifdh_recording_timer, mins, secs),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color(0xFFC62828),
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = stringResource(
+                                        R.string.hifdh_live_progress_count,
+                                        uiState.correctWordsCount,
+                                        uiState.totalWordsCount
+                                    ),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = Color(0xFF1B5E20),
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                             uiState.isPaused -> Text(
                                 text = stringResource(R.string.hifdh_paused_label, mins, secs),
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = FontWeight.Medium
+                            )
+                        }
+                        if (uiState.isRecording && uiState.processedChunksCount > 0) {
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = stringResource(R.string.hifdh_chunks_processed, uiState.processedChunksCount),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         if (uiState.noSpeechDetected) {
@@ -320,8 +404,21 @@ fun HifdhScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+                                val summary = uiState.lastSummary
                                 Text(
-                                    text = stringResource(R.string.hifdh_accuracy_label, uiState.lastAccuracyPct!!.roundToInt()),
+                                    text = if (summary != null) {
+                                        stringResource(
+                                            R.string.hifdh_correct_words_count,
+                                            summary.correctCount,
+                                            summary.evaluatedCount.coerceAtLeast(summary.correctCount),
+                                            uiState.lastAccuracyPct!!.roundToInt()
+                                        )
+                                    } else {
+                                        stringResource(
+                                            R.string.hifdh_accuracy_label,
+                                            uiState.lastAccuracyPct!!.roundToInt()
+                                        )
+                                    },
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = Color(0xFF1B5E20),
                                     fontWeight = FontWeight.Bold
@@ -330,12 +427,23 @@ fun HifdhScreen(
                                     Text(stringResource(R.string.hifdh_details))
                                 }
                             }
+                            uiState.lastSummary?.takeIf { it.analysisDurationMs > 0L }?.let { summary ->
+                                Text(
+                                    text = stringResource(
+                                        R.string.hifdh_analysis_time,
+                                        summary.analysisDurationMs / 1000.0
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                         if (uiState.lastTranscript.isNotBlank()) {
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
                                 text = stringResource(R.string.hifdh_heard_label, uiState.lastTranscript),
-                                style = MaterialTheme.typography.bodySmall
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 3
                             )
                         }
                     }
@@ -363,62 +471,134 @@ fun HifdhScreen(
             Spacer(modifier = Modifier.height(12.dp))
 
             val underlineColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.28f)
-            val lines = uiState.words.groupBy { it.lineNumber }.toSortedMap()
+            val activeCursorColor = MaterialTheme.colorScheme.primary
+            val lastWordIdByAyah = remember(uiState.words) {
+                uiState.words.groupBy { it.ayahId }
+                    .mapValues { (_, list) -> list.maxByOrNull { it.wordIndex }?.id }
+            }
+            val wordIndexMap = remember(uiState.words) {
+                uiState.words.mapIndexed { idx, item -> item.id to idx }.toMap()
+            }
+            val pagesMap = remember(uiState.words) {
+                uiState.words.groupBy { it.pageNumber }.toSortedMap()
+            }
+            val isMultiPage = pagesMap.size > 1
 
-            lines.forEach { (_, lineWords) ->
-                FlowRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 4.dp),
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    lineWords.forEach { word ->
-                        val textColor = when (word.state) {
-                            WordState.HIDDEN -> Color.Transparent
-                            WordState.CORRECT -> Color(0xFF1B5E20)
-                            WordState.ERROR -> Color(0xFFD32F2F)
-                            WordState.HINT -> Color(0xFFEF6C00)
-                        }
+            pagesMap.forEach { (pageNum, pageWords) ->
+                if (isMultiPage) {
+                    Text(
+                        text = "── ${stringResource(R.string.page_label, pageNum)} ──",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .padding(vertical = 6.dp)
+                    )
+                }
 
-                        Box(
-                            modifier = Modifier
-                                .padding(horizontal = 3.dp)
-                                .then(
-                                    if (word.state == WordState.ERROR) {
-                                        Modifier.clickable { viewModel.selectErrorWord(word) }
-                                    } else {
-                                        Modifier
-                                    }
+                val lines = pageWords.groupBy { it.lineNumber }.toSortedMap()
+                lines.forEach { (_, lineWords) ->
+                    val firstWord = lineWords.firstOrNull()
+                    if (firstWord != null && firstWord.ayahNumber == 1 && firstWord.wordIndex == 1) {
+                        val surah = uiState.surahsById[firstWord.surahId]
+                        SurahHeaderBanner(
+                            surahNameAr = surah?.nameAr ?: "",
+                            ayahCount = surah?.ayahCountWarsh,
+                            showBasmala = firstWord.surahId != 9,
+                            warshFont = warshFont
+                        )
+                    }
+
+                    val segments = groupHifdhWordsByAyah(lineWords)
+                    FlowRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        segments.forEach { (ayahId, segmentWords) ->
+                            val ayahNum = segmentWords.firstOrNull()?.ayahNumber ?: 1
+                            val endsAyah = segmentWords.any { it.id == lastWordIdByAyah[ayahId] }
+
+                            segmentWords.forEach { word ->
+                                val globalIdx = wordIndexMap[word.id] ?: -1
+                                val isActiveCursor = uiState.isRecording && globalIdx == uiState.cursorIndex
+                                val textColor = when (word.state) {
+                                    WordState.HIDDEN -> Color.Transparent
+                                    WordState.CORRECT -> Color(0xFF1B5E20)
+                                    WordState.ERROR -> Color(0xFFD32F2F)
+                                    WordState.HINT -> Color(0xFFEF6C00)
+                                }
+
+                                Box(
+                                    modifier = Modifier
+                                        .padding(horizontal = 3.dp)
+                                        .then(
+                                            if (word.state == WordState.ERROR) {
+                                                Modifier.clickable { viewModel.selectErrorWord(word) }
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
+                                        .then(
+                                            if (word.state == WordState.HIDDEN) {
+                                                Modifier.drawBehind {
+                                                    val y = size.height - 4.dp.toPx()
+                                                    drawLine(
+                                                        color = if (isActiveCursor) activeCursorColor else underlineColor,
+                                                        start = Offset(0f, y),
+                                                        end = Offset(size.width, y),
+                                                        strokeWidth = if (isActiveCursor) 2.5.dp.toPx() else 1.5.dp.toPx()
+                                                    )
+                                                }
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
+                                ) {
+                                    Text(
+                                        text = word.textWarsh,
+                                        fontFamily = warshFont,
+                                        fontSize = 23.sp,
+                                        lineHeight = 40.sp,
+                                        color = textColor,
+                                        textDecoration = if (word.state == WordState.ERROR) TextDecoration.Underline else TextDecoration.None
+                                    )
+                                }
+                            }
+
+                            // Garder les marqueurs d'ayat ﴿١﴾ ﴿٢﴾ ... toujours visibles même en mode صفحة فارغة
+                            if (endsAyah) {
+                                Text(
+                                    text = " ﴿${toArabicIndicDigits(ayahNum)}﴾ ",
+                                    fontFamily = warshFont,
+                                    fontSize = 21.sp,
+                                    lineHeight = 40.sp,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 2.dp)
                                 )
-                                .then(
-                                    if (word.state == WordState.HIDDEN) {
-                                        Modifier.drawBehind {
-                                            val y = size.height - 4.dp.toPx()
-                                            drawLine(
-                                                color = underlineColor,
-                                                start = Offset(0f, y),
-                                                end = Offset(size.width, y),
-                                                strokeWidth = 1.5.dp.toPx()
-                                            )
-                                        }
-                                    } else {
-                                        Modifier
-                                    }
-                                )
-                        ) {
-                            Text(
-                                text = word.textWarsh,
-                                fontFamily = warshFont,
-                                fontSize = 23.sp,
-                                lineHeight = 40.sp,
-                                color = textColor,
-                                textDecoration = if (word.state == WordState.ERROR) TextDecoration.Underline else TextDecoration.None
-                            )
+                            }
                         }
                     }
                 }
             }
         }
+    }
+
+    if (uiState.showRangeSheet) {
+        val firstWord = uiState.words.firstOrNull()
+        HifdhRangeSheet(
+            currentPage = uiState.pageNumber,
+            activeRange = uiState.activeRange,
+            surahs = uiState.allSurahs,
+            firstDisplayedSurahId = firstWord?.surahId ?: 1,
+            firstDisplayedAyahNumber = firstWord?.ayahNumber ?: 1,
+            onPreviewRange = viewModel::previewRange,
+            onApplyRange = viewModel::loadRange,
+            onDismiss = viewModel::dismissRangeSheet
+        )
     }
 
     if (uiState.showSummaryDialog) {
@@ -428,6 +608,7 @@ fun HifdhScreen(
                 hasRecording = uiState.hasRecording,
                 isPlayingRecording = isPlayingRecording,
                 onTogglePlayRecording = viewModel::togglePlayMyRecording,
+                onReanalyzeFull = viewModel::reanalyzeFullRecording,
                 onSelectErrorWord = { word ->
                     viewModel.dismissSummary()
                     viewModel.selectErrorWord(word)
@@ -488,6 +669,20 @@ fun HifdhScreen(
             }
         }
     }
+}
+
+private fun groupHifdhWordsByAyah(words: List<HifdhWordItem>): List<Pair<Int, List<HifdhWordItem>>> {
+    if (words.isEmpty()) return emptyList()
+    val result = mutableListOf<Pair<Int, MutableList<HifdhWordItem>>>()
+    for (word in words) {
+        val last = result.lastOrNull()
+        if (last != null && last.first == word.ayahId) {
+            last.second.add(word)
+        } else {
+            result.add(word.ayahId to mutableListOf(word))
+        }
+    }
+    return result
 }
 
 private fun triggerErrorVibration(context: Context) {

@@ -124,4 +124,31 @@ class WordMatcherTest {
         assertEquals(WordState.HIDDEN, result.updatedWords[3].state)
         assertEquals(WordState.HIDDEN, result.updatedWords[4].state)
     }
+
+    @Test
+    fun largeRangeBandedAlignmentMatchesPartialRecitationAccurately() {
+        val base = listOf("الحمد", "لله", "رب", "العالمين", "الرحمن", "الرحيم", "ملك", "يوم", "الدين")
+        val largeWords = (0 until 220).map { idx ->
+            val txt = base[idx % base.size]
+            HifdhWordItem(
+                id = idx + 1,
+                ayahId = (idx / 9) + 1,
+                lineNumber = (idx / 10) + 1,
+                wordIndex = (idx % 9) + 1,
+                textWarsh = txt,
+                textNormalized = ArabicWarshNormalizer.normalize(txt),
+                state = WordState.HIDDEN
+            )
+        }
+        // Réciter les 165 premiers mots en sautant le mot d'indice 10
+        val spoken = (0 until 165).filter { it != 10 }.joinToString(" ") { largeWords[it].textNormalized }
+        val result = matcher.alignFullRecitation(largeWords, spoken)
+
+        assertTrue(result.matchedAny)
+        assertTrue(result.hadSkippedError)
+        assertEquals(WordState.ERROR, result.updatedWords[10].state)
+        assertEquals(WordState.CORRECT, result.updatedWords[164].state)
+        assertEquals(WordState.HIDDEN, result.updatedWords[165].state)
+        assertEquals(WordState.HIDDEN, result.updatedWords.last().state)
+    }
 }

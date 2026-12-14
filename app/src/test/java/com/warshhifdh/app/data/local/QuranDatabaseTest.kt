@@ -59,4 +59,29 @@ class QuranDatabaseTest {
         assertEquals(1, mappings.size)
         assertTrue("hosaryEndMs doit être > hosaryStartMs", mappings.first().hosaryEndMs > mappings.first().hosaryStartMs)
     }
+
+    @Test
+    fun rangeQueriesAndPage604MultiSurahBoundariesWork() = runBlocking {
+        val dao = database.quranDao()
+        // Al-Imran (surah 3), ayahs 1..5
+        val startAyah = dao.getAyahBySurahAndNumber(3, 1)!!
+        val endAyah = dao.getAyahBySurahAndNumber(3, 5)!!
+        val rangeWords = dao.getWordsInAyahIdRange(startAyah.id, endAyah.id)
+        assertTrue("Al-Imran 1..5 doit contenir plusieurs dizaines de mots", rangeWords.size > 20)
+        assertEquals(5, rangeWords.map { it.ayahId }.distinct().size)
+
+        // Page 604 : Al-Ikhlas (112), Al-Falaq (113), An-Nas (114)
+        val page604Ayahs = dao.getAyahsByPage(604)
+        val surahIds = page604Ayahs.map { it.surahId }.distinct()
+        assertEquals(listOf(112, 113, 114), surahIds)
+        val page604Words = dao.getWordsInPageRange(604, 604)
+        val linesWithSurahStarts = page604Words
+            .groupBy { it.lineNumber }
+            .count { (_, lineWords) ->
+                val first = lineWords.first()
+                val ayah = page604Ayahs.first { it.id == first.ayahId }
+                ayah.ayahNumber == 1 && first.wordIndex == 1
+            }
+        assertEquals(3, linesWithSurahStarts)
+    }
 }

@@ -14,23 +14,26 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.sqrt
 
-data class SpeechWindow(
+data class SpeechChunk(
+    val index: Int,
     val samples: FloatArray,
     val startMs: Int,
-    val endMs: Int
+    val endMs: Int,
+    val isFinalTail: Boolean = false
 )
 
 class AudioRecorder(
     private val sampleRate: Int = 16_000,
-    private val windowSeconds: Float = 3.5f,
+    private val minPauseCutSeconds: Float = 2.4f,
+    private val maxChunkSeconds: Float = 8.0f,
     private val rmsSilenceThreshold: Float = 0.009f
 ) {
     @SuppressLint("MissingPermission")
-    suspend fun recordToWavWithLiveWindows(
+    suspend fun recordToWavWithIncrementalChunks(
         outputFile: File,
         append: Boolean,
         onDurationSeconds: (Int) -> Unit,
-        onSpeechWindow: (SpeechWindow) -> Unit
+        onSpeechChunk: (SpeechChunk) -> Unit
     ) = withContext(Dispatchers.IO) {
         val minBuffer = AudioRecord.getMinBufferSize(
             sampleRate,
@@ -63,11 +66,22 @@ class AudioRecorder(
         raf.seek(raf.length())
         var totalPcmBytes = (raf.length() - 44L).coerceAtLeast(0L)
 
-        val targetSamples = (sampleRate * windowSeconds).toInt()
-        val keepSamples = sampleRate / 2 // 0,5 s de recouvrement
-        val windowBuffer = FloatArray(targetSamples)
-        var windowFilled = 0
-        var windowStartMs = ((totalPcmBytes / 2L) * 1000L / sampleRate).toInt()
+        val maxChunkSamples = (sampleRate * maxChunkSeconds).toInt()
+        val minPauseCutSamples = (sampleRate * minPauseCutSeconds).toInt()
+        val overlapSamples = (sampleRate * 0.35f).toInt()
+        val preRollSamples = (sampleRate * 0.30f).toInt()
+        val vadFrameSamples = sampleRate / 10 // 100 ms
+        val minTailSamples = (sampleRate * 0.40f).toInt()
+
+        val chunkBuffer = FloatArray(maxChunkSamples)
+        var chunkFilled = 0
+        var chunkIndex = 0
+        var chunkStartMs = ((totalPcmBytes / 2L) * 1000L / sampleRate).toInt()
+
+        var frameSqSum = 0.0
+        var frameCount = 0
+        var hasSpeechInChunk = false
+        var consecutiveSilentFrames = 0
 
         val byteChunk = ByteArray(2048)
         var lastReportedSec = -1
@@ -76,61 +90,115 @@ class AudioRecorder(
             recorder.startRecording()
             while (currentCoroutineContext().isActive) {
                 val read = recorder.read(byteChunk, 0, byteChunk.size)
-                if (read > 0) {
-                    raf.write(byteChunk, 0, read)
-                    totalPcmBytes += read
+                if (read <= 0) continue
 
-                    val currentTotalMs = ((totalPcmBytes / 2L) * 1000L / sampleRate).toInt()
-                    val seconds = currentTotalMs / 1000
-                    if (seconds != lastReportedSec) {
-                        lastReportedSec = seconds
-                        onDurationSeconds(seconds)
+                raf.write(byteChunk, 0, read)
+                totalPcmBytes += read
+
+                val currentTotalMs = ((totalPcmBytes / 2L) * 1000L / sampleRate).toInt()
+                val seconds = currentTotalMs / 1000
+                if (seconds != lastReportedSec) {
+                    lastReportedSec = seconds
+                    onDurationSeconds(seconds)
+                }
+
+                val sampleCount = read / 2
+                val shortBuf = ByteBuffer.wrap(byteChunk, 0, sampleCount * 2)
+                    .order(ByteOrder.LITTLE_ENDIAN)
+
+                for (i in 0 until sampleCount) {
+                    val sample = shortBuf.short / 32768.0f
+                    chunkBuffer[chunkFilled++] = sample
+                    frameSqSum += sample * sample
+                    frameCount++
+
+                    if (frameCount >= vadFrameSamples) {
+                        val frameRms = sqrt(frameSqSum / frameCount).toFloat()
+                        frameSqSum = 0.0
+                        frameCount = 0
+
+                        if (frameRms >= rmsSilenceThreshold) {
+                            hasSpeechInChunk = true
+                            consecutiveSilentFrames = 0
+                        } else {
+                            consecutiveSilentFrames++
+                        }
+
+                        // Skip idle silence so Whisper never wastes CPU on quiet pauses
+                        if (!hasSpeechInChunk && chunkFilled > sampleRate) {
+                            System.arraycopy(
+                                chunkBuffer,
+                                chunkFilled - preRollSamples,
+                                chunkBuffer,
+                                0,
+                                preRollSamples
+                            )
+                            chunkFilled = preRollSamples
+                            chunkStartMs = (currentTotalMs - 300).coerceAtLeast(0)
+                        } else if (hasSpeechInChunk &&
+                            chunkFilled >= minPauseCutSamples &&
+                            consecutiveSilentFrames >= 4
+                        ) {
+                            onSpeechChunk(
+                                SpeechChunk(
+                                    index = chunkIndex++,
+                                    samples = chunkBuffer.copyOf(chunkFilled),
+                                    startMs = chunkStartMs,
+                                    endMs = currentTotalMs
+                                )
+                            )
+                            chunkFilled = 0
+                            hasSpeechInChunk = false
+                            consecutiveSilentFrames = 0
+                            chunkStartMs = currentTotalMs
+                        }
                     }
 
-                    val sampleCount = read / 2
-                    val shortBuf = ByteBuffer.wrap(byteChunk, 0, sampleCount * 2)
-                        .order(ByteOrder.LITTLE_ENDIAN)
-                    for (i in 0 until sampleCount) {
-                        windowBuffer[windowFilled++] = shortBuf.short / 32768.0f
-                        if (windowFilled >= targetSamples) {
-                            if (computeRms(windowBuffer) >= rmsSilenceThreshold) {
-                                val endMs = currentTotalMs
-                                onSpeechWindow(
-                                    SpeechWindow(
-                                        samples = windowBuffer.copyOf(),
-                                        startMs = windowStartMs,
-                                        endMs = endMs
-                                    )
+                    if (chunkFilled >= maxChunkSamples) {
+                        if (hasSpeechInChunk) {
+                            onSpeechChunk(
+                                SpeechChunk(
+                                    index = chunkIndex++,
+                                    samples = chunkBuffer.copyOf(chunkFilled),
+                                    startMs = chunkStartMs,
+                                    endMs = currentTotalMs
                                 )
-                            }
-                            System.arraycopy(
-                                windowBuffer,
-                                targetSamples - keepSamples,
-                                windowBuffer,
-                                0,
-                                keepSamples
                             )
-                            windowFilled = keepSamples
-                            windowStartMs = (currentTotalMs - 500).coerceAtLeast(0)
                         }
+                        System.arraycopy(
+                            chunkBuffer,
+                            maxChunkSamples - overlapSamples,
+                            chunkBuffer,
+                            0,
+                            overlapSamples
+                        )
+                        chunkFilled = overlapSamples
+                        hasSpeechInChunk = false
+                        consecutiveSilentFrames = 0
+                        chunkStartMs = (currentTotalMs - 350).coerceAtLeast(0)
                     }
                 }
             }
         } finally {
             runCatching { recorder.stop() }
             recorder.release()
+            val finalTotalMs = ((totalPcmBytes / 2L) * 1000L / sampleRate).toInt()
+            if (hasSpeechInChunk && chunkFilled >= minTailSamples) {
+                onSpeechChunk(
+                    SpeechChunk(
+                        index = chunkIndex,
+                        samples = chunkBuffer.copyOf(chunkFilled),
+                        startMs = chunkStartMs,
+                        endMs = finalTotalMs,
+                        isFinalTail = true
+                    )
+                )
+            }
             runCatching {
                 writeWavHeader(raf, totalPcmBytes, sampleRate, channels = 1, bitsPerSample = 16)
             }
             runCatching { raf.close() }
         }
-    }
-
-    private fun computeRms(samples: FloatArray): Float {
-        if (samples.isEmpty()) return 0f
-        var sumSq = 0.0
-        for (s in samples) sumSq += s * s
-        return sqrt(sumSq / samples.size).toFloat()
     }
 
     private fun writeWavHeader(
