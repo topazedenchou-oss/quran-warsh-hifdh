@@ -3,10 +3,16 @@
 ## 1. Stack Technique & Dépendances
 - **Langage / UI** : Kotlin `2.0.20`, Jetpack Compose (BOM `2024.09.03`, Material 3), `activity-compose` `1.9.2`.
 - **DI / Annotation Processing** : Hilt `2.52` via **KSP** (`2.0.20-1.0.25`) — ne pas rebasculer sur `kapt`.
+- **BuildConfig & Clés locales** : `buildFeatures.buildConfig = true` dans `app/build.gradle.kts` lit `GEMINI_API_KEY` et `OPENROUTER_API_KEY` depuis `local.properties` (avec repli `""` si absent en CI).
 - **Base locale** : Room `2.6.1` pré-remplie par `.createFromAsset("databases/quran_warsh.db")` (`version = 2`, avec `.fallbackToDestructiveMigration()`).
-- **Préférences** : DataStore Preferences `1.1.1` (`UserPreferencesRepository`).
+- **Préférences (`UserPreferencesRepository`)** : DataStore Preferences `1.1.1` stockant :
+  - `last_page` (`1..604`), `theme_mode` (`LIGHT`, `SEPIA`, `OLED_DARK`), `bookmarked_ayahs`
+  - `recognition_engine_mode` (`OFFLINE_WHISPER`, `GEMINI_API`, `OPENROUTER_API`)
+  - `custom_gemini_api_key`, `custom_openrouter_api_key` (prioritaires sur `BuildConfig`)
+  - `tajwid_colors_enabled` (`true` par défaut)
 - **Audio** : AndroidX Media3 `1.4.1` (`media3-exoplayer`, `media3-session`).
-- **Tests JVM** : JUnit 4 + Robolectric `4.13` (`testOptions.unitTests.isIncludeAndroidResources = true` activé dans `app/build.gradle.kts` pour tester Room `createFromAsset` sans émulateur).
+- **Appels Cloud** : `java.net.HttpURLConnection` + `org.json` + encodeur Base64 Kotlin pur (aucune dépendance réseau externe lourde).
+- **Tests JVM** : JUnit 4 + Robolectric `4.13` (`testOptions.unitTests.isIncludeAndroidResources = true` activé dans `app/build.gradle.kts`).
 
 ---
 
@@ -61,7 +67,7 @@
 | Colonne | Type SQLite / Kotlin | Contraintes |
 | :--- | :--- | :--- |
 | `id` | `INTEGER` / `Long` | `PRIMARY KEY AUTOINCREMENT NOT NULL` |
-| `targetType` | `TEXT` / `String` | `NOT NULL` (`"PAGE"`, `"SURAH"`, `"THUMN"`) |
+| `targetType` | `TEXT` / `String` | `NOT NULL` (`"PAGE"`, `"RANGE"`, `"SURAH"`, `"THUMN"`) |
 | `targetId` | `INTEGER` / `Int` | `NOT NULL` |
 | `accuracyPct` | `REAL` / `Float` | `NOT NULL` |
 | `missedWordIds` | `TEXT` / `String` | `NOT NULL` (IDs séparés par `,`) |
@@ -69,10 +75,14 @@
 
 ---
 
-## 3. Pipeline de Génération (`scripts/build_warsh_db.py`)
-1. **Source texte Warsh** : `scripts/cache/warshData_v10.json` (KFGQPC, 6 214 versets).
-   - Certains versets longs ont un champ `page` sous forme de plage (ex. `'85-86'`). `parse_page_range()` répartit leurs mots entre `(page_start, line_start..15)` et `(page_end, 1..line_end)`.
-   - Le numéro de verset en fin de `aya_text` (`\xa0١`) est supprimé par `clean_ayah_text()`, car l'UI affiche `﴿١﴾` dynamiquement.
-2. **Source timings Al-Hosary Warsh** : `scripts/cache/hosary_timings.json` (téléchargé automatiquement depuis `https://www.mp3quran.net/api/v3/ayat_timing?surah=<S>&read=120` pour les 114 sourates).
-   - Tous les **6 214 versets** possèdent des bornes exactes `[hosaryStartMs, hosaryEndMs]`.
-3. **Vérification automatique** : `QuranDatabaseTest.kt` contrôle les 114 sourates, les versets de la page 1 et de la page 604, ainsi que `hosaryEndMs > hosaryStartMs`.
+## 3. Requêtes de Plages & Couverture de Tests
+- **`QuranDao` & `QuranRepository`** :
+  - `getAyahBySurahAndNumber`, `getAyahsBySurah`, `getAyahsInIdRange`, `getWordsInAyahIdRange`, `getWordsInPageRange` (avec découpage `chunked(900)` sur `IN (:ayahIds)` pour ne jamais dépasser la limite SQLite de 999 paramètres sur les grandes sourates).
+  - `getHifdhRangeContent(spec: HifdhRangeSpec)` résout `PageRange` ou `AyahRange` avec plafond optionnel `maxWords`.
+  - `getPageContent(pageNumber)` inclut `surahsById` et résout les `ayahs` à partir des mots de la page pour couvrir les versets à cheval entre deux pages.
+- **Suite de tests unitaire actuelle (19 tests)** :
+  - `QuranDatabaseTest` (2 tests) : 114 sourates, pages 1 et 604, timings Al-Hosary, plages Al-Imran et 3 départs de sourate sur la page 604.
+  - `WordMatcherTest` (9 tests) : normalisation Warsh, Ibdal, Naql, alignement en bande (> 200 mots), seuils de précision `60%` vs `90%`.
+  - `GeminiSpeechClientTest` (4 tests) : encodage WAV/Base64, parsing JSON (blocs markdown + récitation partielle).
+  - `OpenRouterSpeechClientTest` (2 tests) : schéma `input_audio` WAV et extraction de réponse.
+  - `WarshTajwidHighlighterTest` (2 tests) : conservation exacte du texte Warsh, détection des règles et mode désactivé.

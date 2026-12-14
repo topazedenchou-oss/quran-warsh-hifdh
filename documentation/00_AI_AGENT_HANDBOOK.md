@@ -9,44 +9,48 @@ Ce guide est la source de vérité opérationnelle pour tout agent IA reprenant 
 2. **Interface 100 % Arabe RTL** :
    - Tous les libellés utilisateur doivent être en arabe dans `app/src/main/res/values/strings.xml`.
    - `LayoutDirection.Rtl` est imposé à la racine dans `WarshHifdhTheme` (`ui/theme/Theme.kt`).
-3. **Architecture Offline-First** :
-   - **100 % hors-ligne** : texte coranique (`quran_warsh.db`), police Warsh (`uthmanic_warsh_v21.ttf`), affichage Mushaf, logique Hifdh, reconnaissance vocale IA (`whisper.cpp` + `ggml-whisper-base-ar-quran-q8_0.bin`), historique des sessions (`hifdh_sessions`).
-   - **En ligne uniquement** : streaming audio MP3 des récitateurs Warsh (avec cache disque `SimpleCache` de 150 Mo).
+3. **Architecture Offline-First + Choix Moteur au Lancement** :
+   - **100 % hors-ligne par défaut** : texte coranique (`quran_warsh.db`), police Warsh (`uthmanic_warsh_v21.ttf`), affichage Mushaf + coloration Tajwid Warsh, logique Hifdh, reconnaissance vocale IA locale (`whisper.cpp` + `ggml-whisper-base-ar-quran-q8_0.bin`), historique des sessions (`hifdh_sessions`).
+   - **Choix au lancement (`StartupModeScreen`)** : l'utilisateur sélectionne à chaque démarrage **Gemini API**, **OpenRouter** ou **Offline (Whisper local)**, avec bascule possible dans la barre du haut de l'écran Hifdh.
+   - **En ligne uniquement** : streaming audio MP3 des récitateurs Warsh (avec cache disque `SimpleCache` de 150 Mo) et moteurs cloud optionnels (Gemini API / OpenRouter).
 4. **Cible matérielle** : ABI `arm64-v8a` uniquement (pour garder l'APK autour de ~78 Mo avec le modèle `q8_0` embarqué).
+5. **Sécurité des clés API** : Ne jamais committer de clés API (`GEMINI_API_KEY`, `OPENROUTER_API_KEY`) ni de token GitHub dans le dépôt public. Les clés locales par défaut sont lues depuis `local.properties` (ignoré par Git) via `BuildConfig` dans `app/build.gradle.kts`, ou saisies dans l'application (DataStore).
 
 ---
 
 ## 2. Structure du Workspace & Outillage Portable
 
-Le projet n'utilise **ni Android Studio, ni émulateur**. Tout l'environnement de build et de test est portable dans `.android-env/` :
+Le projet n'utilise **ni Android Studio, ni émulateur**. Tout l'environnement de build et de test local est portable dans `.android-env/`, et un workflow CI GitHub Actions compile aussi l'APK sur `ubuntu-latest` :
 
 ```text
-andoidapk/
-├── .android-env/                  # NON versionné (.gitignore) : JDK 17, Android SDK 34, NDK 26.3, CMake 3.22.1, Gradle 8.9, MinGit
+hifdh/
+├── .android-env/                  # NON versionné (.gitignore) : JDK 17, Android SDK 34, NDK 26.3, CMake 3.22.1, Gradle 8.9
+├── .github/workflows/build-apk.yml# Workflow CI GitHub Actions (testDebugUnitTest + assembleRelease + artifact APK)
 ├── env.ps1                        # Script PowerShell à dot-sourcer (. .\env.ps1)
+├── local.properties               # NON versionné (.gitignore) : GEMINI_API_KEY, OPENROUTER_API_KEY optionnels
 ├── documentation/                 # Ce handbook pour agents IA
 ├── scripts/
 │   ├── build_warsh_db.py          # Générateur SQLite complet (114 sourates, 6 214 versets, timings Al-Hosary)
 │   └── cache/                     # Cache JSON brut (warshData_v10.json, hosary_timings.json) - ignoré par Git
 ├── app/
-│   ├── build.gradle.kts           # AGP 8.5.2, Kotlin 2.0.20, Compose BOM, Hilt 2.52, Room 2.6.1, Media3 1.4.1
-│   ├── proguard-rules.pro         # Règles R8 (entités Room + méthodes JNI WhisperEngine)
+│   ├── build.gradle.kts           # AGP 8.5.2, Kotlin 2.0.20, Compose BOM, Hilt 2.52, Room 2.6.1, Media3 1.4.1, BuildConfig
+│   ├── proguard-rules.pro         # R8 rules (entités Room + méthodes JNI WhisperEngine)
 │   └── src/main/
 │       ├── assets/
 │       │   ├── databases/quran_warsh.db
 │       │   ├── fonts/uthmanic_warsh_v21.ttf
 │       │   └── models/ggml-whisper-base-ar-quran-q8_0.bin
 │       ├── cpp/
-│       │   ├── CMakeLists.txt
-│       │   ├── whisper_jni.cpp
+│       │   ├── CMakeLists.txt     # Compilation -O3
+│       │   ├── whisper_jni.cpp    # Bridge JNI avec prompt dynamique & n_threads plafonné
 │       │   └── whisper.cpp/       # Sources v1.7.3
 │       └── java/com/warshhifdh/app/
 │           ├── data/              # Entities, DAOs, QuranDatabase, Repositories, DataStore
 │           ├── di/                # DatabaseModule (Hilt)
 │           ├── domain/            # ArabicWarshNormalizer, WordMatcher, HifdhModels
 │           ├── audio/             # QuranAudioService, AudioCacheProvider, AudioPlayerManager, WarshReciter
-│           ├── speech/            # AudioRecorder, WhisperEngine, VoicePipeline, TasmiiPlayer
-│           └── ui/                # theme/, mushaf/, hifdh/, navigation/, components/
+│           ├── speech/            # AudioRecorder, WhisperEngine, GeminiSpeechClient, OpenRouterSpeechClient, VoicePipeline, TasmiiPlayer
+│           └── ui/                # theme/ (+ WarshTajwidHighlighter), startup/, mushaf/, hifdh/ (+ HifdhRangeSheet), navigation/, components/ (+ SurahHeaderBanner, TajwidLegendDialog)
 └── QuranWarshHifdh.apk            # Copie de l'APK Release signé à la racine (ignoré par Git)
 ```
 
@@ -64,7 +68,7 @@ andoidapk/
 python scripts\build_warsh_db.py
 ```
 
-### Lancer les tests unitaires + compiler les APK Debug et Release
+### Lancer les tests unitaires + compiler l'APK Release localement
 > **Important :** Utiliser `.\.android-env\gradle-8.9\bin\gradle.bat` directement pour éviter les timeouts réseau de `gradlew.bat`.
 ```powershell
 . .\env.ps1
@@ -83,10 +87,13 @@ adb devices
 adb install -r QuranWarshHifdh.apk
 ```
 
+### Build Cloud via GitHub Actions
+- Chaque `push` sur `main` (ou déclenchement manuel `workflow_dispatch`) exécute `.github/workflows/build-apk.yml` et publie l'artifact `QuranWarshHifdh-apk`.
+
 ---
 
 ## 4. Index de la Documentation
-1. [01_ARCHITECTURE_AND_DATABASE.md](./01_ARCHITECTURE_AND_DATABASE.md) — Architecture Kotlin/Hilt/Room, schéma SQLite exact et pipeline `build_warsh_db.py`.
-2. [02_AUDIO_AND_MUSHAF_UI.md](./02_AUDIO_AND_MUSHAF_UI.md) — Interface Mushaf RTL 604 pages, thèmes, Media3 `SimpleCache` et découpage par verset Al-Hosary (`ClippingConfiguration`).
-3. [03_SPEECH_WHISPER_AND_HIFDH.md](./03_SPEECH_WHISPER_AND_HIFDH.md) — JNI `whisper.cpp`, enregistrement hybride WAV + temps réel, `WordMatcher` (Levenshtein pondéré + Needleman-Wunsch) et UX Hifdh.
-4. [04_LESSONS_LEARNED_AND_PITFALLS.md](./04_LESSONS_LEARNED_AND_PITFALLS.md) — Catalogue des bugs passés résolus et règles strictes pour éviter de les reproduire.
+1. [01_ARCHITECTURE_AND_DATABASE.md](./01_ARCHITECTURE_AND_DATABASE.md) — Architecture Kotlin/Hilt/Room, schéma SQLite, requêtes de plages et DataStore.
+2. [02_AUDIO_AND_MUSHAF_UI.md](./02_AUDIO_AND_MUSHAF_UI.md) — Interface Mushaf RTL 604 pages, bannières de sourates (`Hilal`), Tajwid en couleur Warsh, Media3 `SimpleCache` et découpage Al-Hosary.
+3. [03_SPEECH_WHISPER_AND_HIFDH.md](./03_SPEECH_WHISPER_AND_HIFDH.md) — Choix des 3 moteurs (`Offline Whisper`, `Gemini API`, `OpenRouter`), pipeline VAD incrémental, `WordMatcher` en bande, formulaire `HifdhRangeSheet` et UX Hifdh.
+4. [04_LESSONS_LEARNED_AND_PITFALLS.md](./04_LESSONS_LEARNED_AND_PITFALLS.md) — Catalogue des bugs passés résolus, observations API en direct et règles strictes.
