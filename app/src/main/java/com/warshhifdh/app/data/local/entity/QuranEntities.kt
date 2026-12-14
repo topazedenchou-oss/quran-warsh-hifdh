@@ -49,7 +49,9 @@ data class WordEntity(
 data class AyahAudioMapEntity(
     @PrimaryKey val warshAyahId: Int,
     val mp3FileCode: String,
-    val sequenceOrder: Int
+    val sequenceOrder: Int,
+    val hosaryStartMs: Long,
+    val hosaryEndMs: Long
 )
 
 @Entity(tableName = "hifdh_sessions")

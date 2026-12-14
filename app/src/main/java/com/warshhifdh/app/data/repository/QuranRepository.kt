@@ -26,6 +26,8 @@ class QuranRepository @Inject constructor(
 
     suspend fun getHizbThumnIndex(): List<HizbThumnEntry> = quranDao.getHizbThumnIndex()
 
+    suspend fun getAyahById(ayahId: Int): AyahEntity? = quranDao.getAyahById(ayahId)
+
     suspend fun getAyahsByIds(ayahIds: Set<Int>): List<AyahEntity> {
         if (ayahIds.isEmpty()) return emptyList()
         return quranDao.getAyahsByIds(ayahIds.toList())

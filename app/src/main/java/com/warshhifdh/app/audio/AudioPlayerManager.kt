@@ -139,6 +139,50 @@ class AudioPlayerManager @Inject constructor(
         }, ContextCompat.getMainExecutor(context))
     }
 
+    fun playHosaryAyahCorrection(ayahId: Int) {
+        scope.launch {
+            val ayah = quranRepository.getAyahById(ayahId) ?: return@launch
+            val map = quranRepository.getAudioMappings(listOf(ayahId)).firstOrNull() ?: return@launch
+            if (map.hosaryEndMs <= map.hosaryStartMs) return@launch
+
+            val surahCode = ayah.surahId.toString().padStart(3, '0')
+            val url = "${WarshReciters.hosaryWarsh.baseUrl}$surahCode.mp3"
+            val item = MediaItem.Builder()
+                .setMediaId(ayah.id.toString())
+                .setUri(url)
+                .setClippingConfiguration(
+                    MediaItem.ClippingConfiguration.Builder()
+                        .setStartPositionMs(map.hosaryStartMs)
+                        .setEndPositionMs(map.hosaryEndMs)
+                        .build()
+                )
+                .setMediaMetadata(
+                    MediaMetadata.Builder()
+                        .setTitle("تصحيح الآية ${ayah.ayahNumber}")
+                        .setArtist(WarshReciters.hosaryWarsh.nameAr)
+                        .build()
+                )
+                .build()
+
+            currentAyahList = listOf(ayah)
+            currentIndex = 0
+            currentAyahRepeatCounter = 1
+            ensureController { ctrl ->
+                ctrl.setMediaItems(listOf(item), 0, 0L)
+                ctrl.setPlaybackSpeed(1.0f)
+                ctrl.prepare()
+                ctrl.play()
+                _state.update {
+                    it.copy(
+                        selectedReciter = WarshReciters.hosaryWarsh,
+                        hasMedia = true,
+                        activeAyahId = ayah.id
+                    )
+                }
+            }
+        }
+    }
+
     fun playAyahs(
         ayahs: List<AyahEntity>,
         startAyahId: Int? = null,
@@ -147,32 +191,46 @@ class AudioPlayerManager @Inject constructor(
         if (ayahs.isEmpty()) return
         scope.launch {
             val reciter = _state.value.selectedReciter
+            val mappings = quranRepository.getAudioMappings(ayahs.map { it.id })
+                .associateBy { it.warshAyahId }
+
             val mediaItems: List<MediaItem>
             val mappedAyahs: List<AyahEntity>
 
-            if (reciter.isPerSurah) {
-                val distinctSurahAyahs = ayahs.distinctBy { it.surahId }
-                mappedAyahs = distinctSurahAyahs
-                mediaItems = distinctSurahAyahs.map { ayah ->
+            if (reciter.hasAyahTimings) {
+                val filteredAyahs = mutableListOf<AyahEntity>()
+                val items = mutableListOf<MediaItem>()
+
+                for (ayah in ayahs) {
+                    val map = mappings[ayah.id] ?: continue
+                    if (map.hosaryEndMs <= map.hosaryStartMs) continue
+                    filteredAyahs.add(ayah)
                     val surahCode = ayah.surahId.toString().padStart(3, '0')
                     val url = "${reciter.baseUrl}$surahCode.mp3"
                     val surahTitle = surahNames[ayah.surahId]?.let { "سورة $it" } ?: "القرآن الكريم"
-                    MediaItem.Builder()
-                        .setMediaId(ayah.id.toString())
-                        .setUri(url)
-                        .setMediaMetadata(
-                            MediaMetadata.Builder()
-                                .setTitle(surahTitle)
-                                .setArtist(reciter.nameAr)
-                                .setExtras(Bundle().apply { putInt("ayahId", ayah.id) })
-                                .build()
-                        )
-                        .build()
+                    items.add(
+                        MediaItem.Builder()
+                            .setMediaId(ayah.id.toString())
+                            .setUri(url)
+                            .setClippingConfiguration(
+                                MediaItem.ClippingConfiguration.Builder()
+                                    .setStartPositionMs(map.hosaryStartMs)
+                                    .setEndPositionMs(map.hosaryEndMs)
+                                    .build()
+                            )
+                            .setMediaMetadata(
+                                MediaMetadata.Builder()
+                                    .setTitle("$surahTitle - الآية ${ayah.ayahNumber}")
+                                    .setArtist(reciter.nameAr)
+                                    .setExtras(Bundle().apply { putInt("ayahId", ayah.id) })
+                                    .build()
+                            )
+                            .build()
+                    )
                 }
+                mappedAyahs = filteredAyahs
+                mediaItems = items
             } else {
-                val mappings = quranRepository.getAudioMappings(ayahs.map { it.id })
-                    .associateBy { it.warshAyahId }
-
                 val seenCodes = mutableSetOf<String>()
                 val filteredAyahs = mutableListOf<AyahEntity>()
                 val items = mutableListOf<MediaItem>()

@@ -4,28 +4,30 @@ data class WarshReciter(
     val id: String,
     val nameAr: String,
     val baseUrl: String,
-    val isPerSurah: Boolean = false
+    val hasAyahTimings: Boolean = false
 )
 
 object WarshReciters {
+    val hosaryWarsh = WarshReciter(
+        id = "hosary_warsh",
+        nameAr = "محمود خليل الحصري (ورش)",
+        baseUrl = "https://cdn.mp3quran.net/audio/mahmoud-husary/r3/",
+        hasAyahTimings = true
+    )
+
     val all = listOf(
+        hosaryWarsh,
         WarshReciter(
             id = "ibrahim_dosary",
-            nameAr = "إبراهيم الدوسري (ورش - بالآية)",
+            nameAr = "إبراهيم الدوسري (ورش)",
             baseUrl = "https://everyayah.com/data/warsh/warsh_ibrahim_aldosary_128kbps/",
-            isPerSurah = false
-        ),
-        WarshReciter(
-            id = "hosary_warsh",
-            nameAr = "محمود خليل الحصري (ورش - بالسورة)",
-            baseUrl = "https://archive.org/download/Mahmoud_Khalil_Al-Hussary_warsh_MP3_Quran/",
-            isPerSurah = true
+            hasAyahTimings = false
         ),
         WarshReciter(
             id = "abdulbasit_warsh",
-            nameAr = "عبد الباسط عبد الصمد (ورش - بالآية)",
+            nameAr = "عبد الباسط عبد الصمد (ورش)",
             baseUrl = "https://everyayah.com/data/warsh/warsh_Abdul_Basit_128kbps/",
-            isPerSurah = false
+            hasAyahTimings = false
         )
     )
 }

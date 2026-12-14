@@ -24,6 +24,9 @@ interface QuranDao {
     @Query("SELECT * FROM surahs ORDER BY id ASC")
     suspend fun getAllSurahs(): List<SurahEntity>
 
+    @Query("SELECT * FROM ayahs WHERE id = :ayahId LIMIT 1")
+    suspend fun getAyahById(ayahId: Int): AyahEntity?
+
     @Query("SELECT * FROM ayahs WHERE pageNumber = :pageNumber ORDER BY id ASC")
     suspend fun getAyahsByPage(pageNumber: Int): List<AyahEntity>
 

@@ -19,15 +19,21 @@ class VoicePipeline @Inject constructor(
 
     suspend fun prepareModel(): Boolean = whisperEngine.ensureInitialized()
 
-    suspend fun recordToFile(
+    suspend fun recordWithLiveWindows(
         append: Boolean,
-        onDurationSeconds: (Int) -> Unit
+        onDurationSeconds: (Int) -> Unit,
+        onSpeechWindow: (SpeechWindow) -> Unit
     ) {
-        recorder.recordToWavFile(
+        recorder.recordToWavWithLiveWindows(
             outputFile = getRecordingFile(),
             append = append,
-            onDurationSeconds = onDurationSeconds
+            onDurationSeconds = onDurationSeconds,
+            onSpeechWindow = onSpeechWindow
         )
+    }
+
+    suspend fun transcribeWindow(samples: FloatArray): String {
+        return whisperEngine.transcribe(samples)
     }
 
     suspend fun transcribeRecordedFile(): String {

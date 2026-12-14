@@ -26,6 +26,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.warshhifdh.app.R
+import com.warshhifdh.app.domain.model.HifdhWordItem
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -35,6 +36,7 @@ fun SessionSummaryDialog(
     hasRecording: Boolean,
     isPlayingRecording: Boolean,
     onTogglePlayRecording: () -> Unit,
+    onSelectErrorWord: (HifdhWordItem) -> Unit,
     onDismiss: () -> Unit
 ) {
     AlertDialog(
@@ -97,7 +99,7 @@ fun SessionSummaryDialog(
                     ) {
                         summary.missedWords.take(24).forEach { word ->
                             SuggestionChip(
-                                onClick = {},
+                                onClick = { onSelectErrorWord(word) },
                                 label = { Text(word.textWarsh) }
                             )
                         }

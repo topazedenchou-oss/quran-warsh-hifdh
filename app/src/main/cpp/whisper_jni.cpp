@@ -66,6 +66,10 @@ Java_com_warshhifdh_app_speech_WhisperEngine_transcribeNative(
     wparams.no_timestamps = true;
     wparams.suppress_blank = true;
     wparams.greedy.best_of = 1;
+    const double durationSec = static_cast<double>(len) / 16000.0;
+    wparams.audio_ctx = (durationSec < 25.0)
+        ? std::min(1500, std::max(128, static_cast<int>(durationSec * 50.0) + 64))
+        : 0;
     wparams.initial_prompt = "بسم الله الرحمن الرحيم";
     wparams.print_progress = false;
     wparams.print_realtime = false;

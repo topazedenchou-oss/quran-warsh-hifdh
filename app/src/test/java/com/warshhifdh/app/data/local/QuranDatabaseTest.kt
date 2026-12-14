@@ -54,5 +54,9 @@ class QuranDatabaseTest {
 
         val page604Ayahs = dao.getAyahsByPage(604)
         assertTrue("La page 604 doit contenir les dernières sourates", page604Ayahs.isNotEmpty())
+
+        val mappings = dao.getAudioMappings(listOf(pageOneAyahs.first().id))
+        assertEquals(1, mappings.size)
+        assertTrue("hosaryEndMs doit être > hosaryStartMs", mappings.first().hosaryEndMs > mappings.first().hosaryStartMs)
     }
 }

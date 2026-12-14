@@ -9,6 +9,7 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,9 +27,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Headset
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -42,7 +46,9 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -63,6 +69,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -377,6 +384,13 @@ fun HifdhScreen(
                             modifier = Modifier
                                 .padding(horizontal = 3.dp)
                                 .then(
+                                    if (word.state == WordState.ERROR) {
+                                        Modifier.clickable { viewModel.selectErrorWord(word) }
+                                    } else {
+                                        Modifier
+                                    }
+                                )
+                                .then(
                                     if (word.state == WordState.HIDDEN) {
                                         Modifier.drawBehind {
                                             val y = size.height - 4.dp.toPx()
@@ -397,7 +411,8 @@ fun HifdhScreen(
                                 fontFamily = warshFont,
                                 fontSize = 23.sp,
                                 lineHeight = 40.sp,
-                                color = textColor
+                                color = textColor,
+                                textDecoration = if (word.state == WordState.ERROR) TextDecoration.Underline else TextDecoration.None
                             )
                         }
                     }
@@ -413,8 +428,64 @@ fun HifdhScreen(
                 hasRecording = uiState.hasRecording,
                 isPlayingRecording = isPlayingRecording,
                 onTogglePlayRecording = viewModel::togglePlayMyRecording,
+                onSelectErrorWord = { word ->
+                    viewModel.dismissSummary()
+                    viewModel.selectErrorWord(word)
+                },
                 onDismiss = viewModel::dismissSummary
             )
+        }
+    }
+
+    uiState.selectedErrorWord?.let { errWord ->
+        ModalBottomSheet(onDismissRequest = viewModel::clearSelectedErrorWord) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 24.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.hifdh_error_sheet_title, errWord.textWarsh),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
+                )
+                HorizontalDivider()
+
+                if (uiState.hasRecording) {
+                    ListItem(
+                        headlineContent = { Text(stringResource(R.string.hifdh_listen_my_error)) },
+                        leadingContent = { Icon(Icons.Default.RecordVoiceOver, contentDescription = null) },
+                        modifier = Modifier.clickable {
+                            viewModel.playUserSegmentForAyah(errWord.ayahId)
+                            viewModel.clearSelectedErrorWord()
+                        }
+                    )
+                }
+
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.hifdh_listen_hosary_fix)) },
+                    leadingContent = { Icon(Icons.Default.Headset, contentDescription = null) },
+                    modifier = Modifier.clickable {
+                        viewModel.playHosaryCorrectionForAyah(errWord.ayahId)
+                        viewModel.clearSelectedErrorWord()
+                    }
+                )
+
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.hifdh_dismiss_error)) },
+                    leadingContent = {
+                        Icon(
+                            Icons.Default.CheckCircle,
+                            contentDescription = null,
+                            tint = Color(0xFF1B5E20)
+                        )
+                    },
+                    modifier = Modifier.clickable {
+                        viewModel.dismissWordError(errWord.id)
+                    }
+                )
+            }
         }
     }
 }

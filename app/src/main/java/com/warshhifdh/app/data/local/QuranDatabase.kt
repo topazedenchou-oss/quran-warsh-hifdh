@@ -18,7 +18,7 @@ import com.warshhifdh.app.data.local.entity.WordEntity
         AyahAudioMapEntity::class,
         HifdhSessionEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class QuranDatabase : RoomDatabase() {

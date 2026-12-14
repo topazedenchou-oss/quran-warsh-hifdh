@@ -2,12 +2,14 @@ package com.warshhifdh.app.ui.hifdh
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.warshhifdh.app.audio.AudioPlayerManager
 import com.warshhifdh.app.data.repository.HifdhRepository
 import com.warshhifdh.app.data.repository.QuranRepository
 import com.warshhifdh.app.domain.matching.WordMatcher
 import com.warshhifdh.app.domain.model.HifdhMode
 import com.warshhifdh.app.domain.model.HifdhWordItem
 import com.warshhifdh.app.domain.model.WordState
+import com.warshhifdh.app.speech.SpeechWindow
 import com.warshhifdh.app.speech.TasmiiPlayer
 import com.warshhifdh.app.speech.VoicePipeline
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -15,6 +17,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -47,7 +50,8 @@ data class HifdhUiState(
     val lastTranscript: String = "",
     val lastAccuracyPct: Float? = null,
     val lastSummary: SessionSummary? = null,
-    val showSummaryDialog: Boolean = false
+    val showSummaryDialog: Boolean = false,
+    val selectedErrorWord: HifdhWordItem? = null
 )
 
 @HiltViewModel
@@ -55,7 +59,8 @@ class HifdhViewModel @Inject constructor(
     private val quranRepository: QuranRepository,
     private val hifdhRepository: HifdhRepository,
     private val voicePipeline: VoicePipeline,
-    private val tasmiiPlayer: TasmiiPlayer
+    private val tasmiiPlayer: TasmiiPlayer,
+    private val audioPlayerManager: AudioPlayerManager
 ) : ViewModel() {
 
     private val wordMatcher = WordMatcher()
@@ -68,7 +73,11 @@ class HifdhViewModel @Inject constructor(
     val hapticErrorEvent: SharedFlow<Unit> = _hapticErrorEvent.asSharedFlow()
 
     private var recordingJob: Job? = null
+    private var liveAnalyzerJob: Job? = null
+    private var speechChannel: Channel<SpeechWindow>? = null
     private var rawPageWords: List<HifdhWordItem> = emptyList()
+    private val ayahTimeRanges = mutableMapOf<Int, Pair<Int, Int>>()
+    private val dismissedWordIds = mutableSetOf<Int>()
 
     fun loadPage(pageNumber: Int) {
         stopAndResetRecording()
@@ -86,6 +95,8 @@ class HifdhViewModel @Inject constructor(
                 )
             }
             rawPageWords = allWords
+            ayahTimeRanges.clear()
+            dismissedWordIds.clear()
             _uiState.update {
                 it.copy(
                     pageNumber = pageNumber,
@@ -95,7 +106,8 @@ class HifdhViewModel @Inject constructor(
                     noSpeechDetected = false,
                     lastAccuracyPct = null,
                     lastSummary = null,
-                    showSummaryDialog = false
+                    showSummaryDialog = false,
+                    selectedErrorWord = null
                 )
             }
             applyMode(_uiState.value.mode)
@@ -109,6 +121,8 @@ class HifdhViewModel @Inject constructor(
 
     fun setMode(mode: HifdhMode) {
         stopAndResetRecording()
+        ayahTimeRanges.clear()
+        dismissedWordIds.clear()
         _uiState.update {
             it.copy(
                 mode = mode,
@@ -116,7 +130,8 @@ class HifdhViewModel @Inject constructor(
                 noSpeechDetected = false,
                 lastAccuracyPct = null,
                 lastSummary = null,
-                showSummaryDialog = false
+                showSummaryDialog = false,
+                selectedErrorWord = null
             )
         }
         applyMode(mode)
@@ -193,7 +208,70 @@ class HifdhViewModel @Inject constructor(
         tasmiiPlayer.stopAndRelease()
         val shouldAppend = _uiState.value.isPaused
         if (!shouldAppend) {
+            ayahTimeRanges.clear()
+            dismissedWordIds.clear()
             applyMode(_uiState.value.mode)
+        }
+
+        speechChannel?.close()
+        val channel = Channel<SpeechWindow>(Channel.CONFLATED)
+        speechChannel = channel
+
+        liveAnalyzerJob?.cancel()
+        liveAnalyzerJob = viewModelScope.launch(Dispatchers.Default) {
+            if (voicePipeline.isModelAvailable()) {
+                voicePipeline.prepareModel()
+            }
+            for (window in channel) {
+                val transcript = voicePipeline.transcribeWindow(window.samples)
+                if (transcript.isBlank()) continue
+
+                val current = _uiState.value
+                val startCursor = current.cursorIndex
+                val result = wordMatcher.matchTranscript(
+                    words = current.words,
+                    currentIndex = startCursor,
+                    transcript = transcript
+                )
+                if (result.hadSkippedError) {
+                    _hapticErrorEvent.tryEmit(Unit)
+                }
+                if (result.matchedAny) {
+                    val updatedList = result.updatedWords.toMutableList()
+                    for (idx in startCursor until result.nextCursorIndex.coerceAtMost(updatedList.size)) {
+                        val aId = updatedList[idx].ayahId
+                        val prev = ayahTimeRanges[aId]
+                        ayahTimeRanges[aId] = if (prev == null) {
+                            window.startMs to window.endMs
+                        } else {
+                            minOf(prev.first, window.startMs) to maxOf(prev.second, window.endMs)
+                        }
+                    }
+
+                    var nextCursor = updatedList.indices
+                        .drop(result.nextCursorIndex)
+                        .firstOrNull { updatedList[it].state == WordState.HIDDEN }
+                        ?: updatedList.size
+
+                    nextCursor = revealNextAyahFirstWordIfNeeded(current.mode, updatedList, nextCursor)
+
+                    _uiState.update {
+                        val combinedTranscript = if (it.lastTranscript.isBlank()) transcript
+                        else "${it.lastTranscript} $transcript"
+                        it.copy(
+                            words = updatedList,
+                            cursorIndex = nextCursor,
+                            lastTranscript = combinedTranscript
+                        )
+                    }
+                } else {
+                    _uiState.update {
+                        val combinedTranscript = if (it.lastTranscript.isBlank()) transcript
+                        else "${it.lastTranscript} $transcript"
+                        it.copy(lastTranscript = combinedTranscript)
+                    }
+                }
+            }
         }
 
         recordingJob?.cancel()
@@ -206,17 +284,28 @@ class HifdhViewModel @Inject constructor(
                     lastTranscript = if (shouldAppend) it.lastTranscript else ""
                 )
             }
-            voicePipeline.recordToFile(append = shouldAppend) { seconds ->
-                _uiState.update {
-                    it.copy(recordingSeconds = seconds, hasRecording = true)
+            voicePipeline.recordWithLiveWindows(
+                append = shouldAppend,
+                onDurationSeconds = { seconds ->
+                    _uiState.update {
+                        it.copy(recordingSeconds = seconds, hasRecording = true)
+                    }
+                },
+                onSpeechWindow = { window ->
+                    channel.trySend(window)
                 }
-            }
+            )
         }
     }
 
     fun pauseRecording() {
         recordingJob?.cancel()
         recordingJob = null
+        speechChannel?.close()
+        speechChannel = null
+        liveAnalyzerJob?.cancel()
+        liveAnalyzerJob = null
+
         val fileExists = voicePipeline.getRecordingFile().let { it.exists() && it.length() > 44L }
         _uiState.update {
             it.copy(
@@ -230,6 +319,10 @@ class HifdhViewModel @Inject constructor(
     fun stopAndResetRecording() {
         recordingJob?.cancel()
         recordingJob = null
+        speechChannel?.close()
+        speechChannel = null
+        liveAnalyzerJob?.cancel()
+        liveAnalyzerJob = null
         tasmiiPlayer.stopAndRelease()
         _uiState.update {
             it.copy(
@@ -246,12 +339,70 @@ class HifdhViewModel @Inject constructor(
         tasmiiPlayer.togglePlay(voicePipeline.getRecordingFile())
     }
 
+    fun playUserSegmentForAyah(ayahId: Int) {
+        val file = voicePipeline.getRecordingFile()
+        if (!file.exists() || file.length() <= 44L) return
+        val range = ayahTimeRanges[ayahId]
+        if (range != null) {
+            tasmiiPlayer.playSegment(file, range.first, range.second)
+        } else {
+            // Estimation proportionnelle si alignement global sans fenêtre live
+            val ayahs = _uiState.value.words.map { it.ayahId }.distinct()
+            val pos = ayahs.indexOf(ayahId).coerceAtLeast(0)
+            val totalMs = (_uiState.value.recordingSeconds * 1000).coerceAtLeast(3000)
+            val slice = totalMs / ayahs.size.coerceAtLeast(1)
+            val start = (pos * slice - 500).coerceAtLeast(0)
+            val end = ((pos + 1) * slice + 500).coerceAtMost(totalMs)
+            tasmiiPlayer.playSegment(file, start, end)
+        }
+    }
+
+    fun playHosaryCorrectionForAyah(ayahId: Int) {
+        tasmiiPlayer.stopAndRelease()
+        audioPlayerManager.playHosaryAyahCorrection(ayahId)
+    }
+
+    fun selectErrorWord(word: HifdhWordItem) {
+        if (word.state == WordState.ERROR) {
+            _uiState.update { it.copy(selectedErrorWord = word) }
+        }
+    }
+
+    fun clearSelectedErrorWord() {
+        _uiState.update { it.copy(selectedErrorWord = null) }
+    }
+
+    fun dismissWordError(wordId: Int) {
+        dismissedWordIds.add(wordId)
+        _uiState.update { state ->
+            val updatedWords = state.words.map { word ->
+                if (word.id == wordId && word.state == WordState.ERROR) {
+                    word.copy(state = WordState.CORRECT)
+                } else {
+                    word
+                }
+            }
+            val summary = computeSummary(updatedWords)
+            state.copy(
+                words = updatedWords,
+                lastAccuracyPct = summary.accuracyPct,
+                lastSummary = summary,
+                selectedErrorWord = null
+            )
+        }
+    }
+
     fun finishAndAnalyzeSession() {
         if (_uiState.value.isAnalyzing) return
         viewModelScope.launch {
             recordingJob?.cancel()
             recordingJob?.join()
             recordingJob = null
+            speechChannel?.close()
+            speechChannel = null
+            liveAnalyzerJob?.cancel()
+            liveAnalyzerJob?.join()
+            liveAnalyzerJob = null
 
             val file = voicePipeline.getRecordingFile()
             val hasFile = file.exists() && file.length() > 44L
@@ -269,21 +420,30 @@ class HifdhViewModel @Inject constructor(
             if (hasFile && voicePipeline.isModelAvailable()) {
                 val ready = voicePipeline.prepareModel()
                 if (ready) {
-                    val transcript = voicePipeline.transcribeRecordedFile()
+                    val fullTranscript = voicePipeline.transcribeRecordedFile()
                     val current = _uiState.value
-                    if (transcript.isBlank()) {
+                    val effectiveTranscript = fullTranscript.ifBlank { current.lastTranscript }
+                    if (effectiveTranscript.isBlank()) {
                         _uiState.update {
                             it.copy(isAnalyzing = false, noSpeechDetected = true, lastTranscript = "")
                         }
                     } else {
-                        val aligned = wordMatcher.alignFullRecitation(current.words, transcript)
+                        val aligned = wordMatcher.alignFullRecitation(current.words, effectiveTranscript)
                         if (aligned.hadSkippedError) {
                             _hapticErrorEvent.tryEmit(Unit)
                         }
+                        val mergedWords = current.words.mapIndexed { idx, existing ->
+                            val newWord = aligned.updatedWords[idx]
+                            when {
+                                dismissedWordIds.contains(existing.id) -> existing.copy(state = WordState.CORRECT)
+                                existing.state == WordState.CORRECT -> existing
+                                else -> newWord
+                            }
+                        }
                         _uiState.update {
                             it.copy(
-                                words = aligned.updatedWords,
-                                lastTranscript = transcript,
+                                words = mergedWords,
+                                lastTranscript = effectiveTranscript,
                                 isAnalyzing = false,
                                 noSpeechDetected = false
                             )
@@ -297,28 +457,33 @@ class HifdhViewModel @Inject constructor(
             }
 
             val finalState = _uiState.value
-            val evaluated = finalState.words.filter { it.state != WordState.HIDDEN }
-            val total = evaluated.size.coerceAtLeast(1)
-            val correctCount = evaluated.count { it.state == WordState.CORRECT }
-            val accuracy = if (evaluated.isEmpty()) 0f else (correctCount.toFloat() / total.toFloat()) * 100f
-            val missed = evaluated.filter { it.state != WordState.CORRECT }
+            val summary = computeSummary(finalState.words)
 
             runCatching {
                 hifdhRepository.saveSession(
                     targetType = "PAGE",
                     targetId = finalState.pageNumber,
-                    accuracyPct = accuracy,
-                    missedWordIds = missed.map { it.id }
+                    accuracyPct = summary.accuracyPct,
+                    missedWordIds = summary.missedWords.map { it.id }
                 )
             }
             _uiState.update {
                 it.copy(
-                    lastAccuracyPct = accuracy,
-                    lastSummary = SessionSummary(accuracyPct = accuracy, missedWords = missed),
+                    lastAccuracyPct = summary.accuracyPct,
+                    lastSummary = summary,
                     showSummaryDialog = false
                 )
             }
         }
+    }
+
+    private fun computeSummary(words: List<HifdhWordItem>): SessionSummary {
+        val evaluated = words.filter { it.state != WordState.HIDDEN }
+        val total = evaluated.size.coerceAtLeast(1)
+        val correctCount = evaluated.count { it.state == WordState.CORRECT }
+        val accuracy = if (evaluated.isEmpty()) 0f else (correctCount.toFloat() / total.toFloat()) * 100f
+        val missed = evaluated.filter { it.state != WordState.CORRECT }
+        return SessionSummary(accuracyPct = accuracy, missedWords = missed)
     }
 
     fun openSummary() {
@@ -331,7 +496,8 @@ class HifdhViewModel @Inject constructor(
 
     override fun onCleared() {
         recordingJob?.cancel()
-        recordingJob = null
+        speechChannel?.close()
+        liveAnalyzerJob?.cancel()
         tasmiiPlayer.stopAndRelease()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             voicePipeline.releaseEngine()
