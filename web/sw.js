@@ -1,4 +1,4 @@
-const CACHE_NAME = 'warsh-hifdh-v1';
+const CACHE_NAME = 'warsh-hifdh-v2';
 const APP_SHELL = [
   './',
   './index.php',

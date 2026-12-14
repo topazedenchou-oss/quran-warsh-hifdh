@@ -65,6 +65,9 @@ function parse_gemini_json_text(string $rawText, int $wordCount): ?array
     $cleaned = trim($cleaned);
 
     $obj = json_decode($cleaned, true);
+    if (!is_array($obj) && preg_match('/\{.*\}/s', $cleaned, $matches) === 1) {
+        $obj = json_decode($matches[0], true);
+    }
     if (!is_array($obj) || $wordCount <= 0) {
         return null;
     }
@@ -88,7 +91,7 @@ function parse_gemini_json_text(string $rawText, int $wordCount): ?array
     return [
         'transcript' => trim((string)($obj['transcript'] ?? '')),
         'lastEvaluatedIndex' => $lastIdx,
-        'errorsByIndex' => $errors,
+        'errorsByIndex' => empty($errors) ? (object)[] : $errors,
         'feedbackAr' => trim((string)($obj['feedbackAr'] ?? '')),
     ];
 }
@@ -199,7 +202,7 @@ PROMPT;
         ]],
         'generationConfig' => [
             'temperature' => 0.0,
-            'maxOutputTokens' => 2048,
+            'maxOutputTokens' => 4096,
             'responseMimeType' => 'application/json',
         ],
     ];

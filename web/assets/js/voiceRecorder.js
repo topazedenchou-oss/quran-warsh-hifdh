@@ -1,13 +1,13 @@
-// Capture micro unifiée Android Chrome & iPhone Safari : PCM 16 kHz Mono WAV + VAD + SpeechRecognition optionnelle
+// Capture micro unifiée Android Chrome & iPhone Safari : PCM 16 kHz Mono WAV + VAD adaptatif + SpeechRecognition temps réel
 window.WarshVoiceRecorder = (() => {
     const TARGET_SAMPLE_RATE = 16000;
-    const RMS_SILENCE = 0.009;
-    const MIN_PAUSE_SAMPLES = Math.floor(TARGET_SAMPLE_RATE * 2.4);
-    const MAX_CHUNK_SAMPLES = Math.floor(TARGET_SAMPLE_RATE * 8.0);
+    const BASE_RMS_SILENCE = 0.008;
+    const MIN_PAUSE_SAMPLES = Math.floor(TARGET_SAMPLE_RATE * 1.5);
+    const MAX_CHUNK_SAMPLES = Math.floor(TARGET_SAMPLE_RATE * 3.8);
     const OVERLAP_SAMPLES = Math.floor(TARGET_SAMPLE_RATE * 0.35);
-    const PREROLL_SAMPLES = Math.floor(TARGET_SAMPLE_RATE * 0.30);
+    const PREROLL_SAMPLES = Math.floor(TARGET_SAMPLE_RATE * 0.28);
     const VAD_FRAME_SAMPLES = TARGET_SAMPLE_RATE / 10; // 100ms
-    const MIN_TAIL_SAMPLES = Math.floor(TARGET_SAMPLE_RATE * 0.40);
+    const MIN_TAIL_SAMPLES = Math.floor(TARGET_SAMPLE_RATE * 0.35);
 
     let audioCtx = null;
     let mediaStream = null;
@@ -29,7 +29,11 @@ window.WarshVoiceRecorder = (() => {
     let frameCount = 0;
     let hasSpeech = false;
     let silentFrames = 0;
+    let noiseFloorRms = 0.004;
     let lastReportedSec = -1;
+
+    let srAccumulatedFinal = '';
+    let srLastError = '';
 
     let callbacks = {};
 
@@ -109,7 +113,10 @@ window.WarshVoiceRecorder = (() => {
         frameCount = 0;
         hasSpeech = false;
         silentFrames = 0;
+        noiseFloorRms = 0.004;
         lastReportedSec = -1;
+        srAccumulatedFinal = '';
+        srLastError = '';
     }
 
     function emitChunk(samples, startMs, endMs, isFinalTail = false) {
@@ -146,7 +153,16 @@ window.WarshVoiceRecorder = (() => {
                 frameSqSum = 0;
                 frameCount = 0;
 
-                if (rms >= RMS_SILENCE) {
+                // Track background noise floor smoothly without jumping up during speech
+                if (!hasSpeech) {
+                    noiseFloorRms = noiseFloorRms * 0.85 + Math.min(rms, 0.03) * 0.15;
+                } else if (rms < noiseFloorRms) {
+                    noiseFloorRms = noiseFloorRms * 0.7 + rms * 0.3;
+                }
+                const speechThreshold = Math.max(BASE_RMS_SILENCE, noiseFloorRms * 2.1);
+                const pauseThreshold = Math.max(BASE_RMS_SILENCE * 0.75, noiseFloorRms * 1.45);
+
+                if (rms >= speechThreshold || (hasSpeech && rms >= pauseThreshold)) {
                     hasSpeech = true;
                     silentFrames = 0;
                 } else {
@@ -156,8 +172,8 @@ window.WarshVoiceRecorder = (() => {
                 if (!hasSpeech && chunkFilled > TARGET_SAMPLE_RATE) {
                     chunkBuf.copyWithin(0, chunkFilled - PREROLL_SAMPLES, chunkFilled);
                     chunkFilled = PREROLL_SAMPLES;
-                    chunkStartMs = Math.max(0, currentTotalMs - 300);
-                } else if (hasSpeech && chunkFilled >= MIN_PAUSE_SAMPLES && silentFrames >= 4) {
+                    chunkStartMs = Math.max(0, currentTotalMs - 280);
+                } else if (hasSpeech && chunkFilled >= MIN_PAUSE_SAMPLES && silentFrames >= 3) {
                     emitChunk(chunkBuf.slice(0, chunkFilled), chunkStartMs, currentTotalMs, false);
                     chunkFilled = 0;
                     hasSpeech = false;
@@ -185,44 +201,78 @@ window.WarshVoiceRecorder = (() => {
 
     function startBrowserSpeechRecognition() {
         const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-        if (!SR) return false;
+        if (!SR) {
+            srLastError = 'unsupported';
+            return false;
+        }
         try {
             recognition = new SR();
             recognition.lang = 'ar-SA';
             recognition.continuous = true;
             recognition.interimResults = true;
             recognition.onresult = (event) => {
+                srLastError = '';
                 let finalSlice = '';
+                let interimSlice = '';
                 for (let i = event.resultIndex; i < event.results.length; i++) {
+                    const alt = event.results[i][0] ? String(event.results[i][0].transcript || '') : '';
+                    if (!alt.trim()) continue;
                     if (event.results[i].isFinal) {
-                        finalSlice += ' ' + event.results[i][0].transcript;
+                        finalSlice += (finalSlice ? ' ' : '') + alt.trim();
+                    } else {
+                        interimSlice += (interimSlice ? ' ' : '') + alt.trim();
                     }
                 }
-                if (finalSlice.trim() && callbacks.onBrowserSpeechResult) {
+                if (finalSlice) {
+                    srAccumulatedFinal = `${srAccumulatedFinal} ${finalSlice}`.trim();
+                }
+                if ((finalSlice || interimSlice) && callbacks.onBrowserSpeechResult) {
                     const currentTotalMs = Math.floor((totalRecordedSamples * 1000) / TARGET_SAMPLE_RATE);
-                    callbacks.onBrowserSpeechResult(finalSlice.trim(), currentTotalMs);
+                    callbacks.onBrowserSpeechResult({
+                        finalDelta: finalSlice,
+                        finalText: srAccumulatedFinal,
+                        interimText: interimSlice,
+                        currentTotalMs,
+                    });
                 }
             };
-            recognition.onerror = () => {};
+            recognition.onerror = (ev) => {
+                srLastError = (ev && ev.error) ? String(ev.error) : 'sr-error';
+                callbacks.onBrowserSpeechError && callbacks.onBrowserSpeechError(srLastError);
+            };
             recognition.onend = () => {
-                if (isRecording && recognition) {
-                    try { recognition.start(); } catch (_) {}
+                // Avoid infinite restart storm when hardware mic capture conflicts ('audio-capture' / 'not-allowed')
+                if (isRecording && recognition && srLastError !== 'not-allowed' && srLastError !== 'audio-capture') {
+                    setTimeout(() => {
+                        if (isRecording && recognition) {
+                            try { recognition.start(); } catch (_) {}
+                        }
+                    }, 120);
                 }
             };
             recognition.start();
             return true;
-        } catch (_) {
+        } catch (err) {
+            srLastError = (err && err.message) || 'start-failed';
             return false;
         }
     }
 
-    async function start({ append = false, useBrowserSR = false, onDurationSeconds, onSpeechChunk, onBrowserSpeechResult }) {
+    async function start({
+        append = false,
+        useBrowserSR = false,
+        onDurationSeconds,
+        onSpeechChunk,
+        onBrowserSpeechResult,
+        onBrowserSpeechError,
+    }) {
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
             throw new Error('SECURE_CONTEXT_OR_MIC_UNSUPPORTED');
         }
         if (!append) resetSession();
 
-        callbacks = { onDurationSeconds, onSpeechChunk, onBrowserSpeechResult };
+        callbacks = { onDurationSeconds, onSpeechChunk, onBrowserSpeechResult, onBrowserSpeechError };
+        srLastError = '';
 
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         audioCtx = new AudioCtx();
@@ -231,7 +281,7 @@ window.WarshVoiceRecorder = (() => {
         }
 
         mediaStream = await navigator.mediaDevices.getUserMedia({
-            audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+            audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false },
         });
 
         sourceNode = audioCtx.createMediaStreamSource(mediaStream);
@@ -290,7 +340,7 @@ window.WarshVoiceRecorder = (() => {
             try { audioCtx.close(); } catch (_) {}
             audioCtx = null;
         }
-        if (flushTail && hasSpeech && chunkFilled >= MIN_TAIL_SAMPLES) {
+        if (flushTail && (hasSpeech || chunkFilled >= MIN_TAIL_SAMPLES) && chunkFilled >= MIN_TAIL_SAMPLES) {
             const finalTotalMs = Math.floor((totalRecordedSamples * 1000) / TARGET_SAMPLE_RATE);
             emitChunk(chunkBuf.slice(0, chunkFilled), chunkStartMs, finalTotalMs, true);
         }
@@ -308,11 +358,16 @@ window.WarshVoiceRecorder = (() => {
         return { wavUrl: fullWavUrl, wavBase64: fullWavBase64, totalSamples: totalRecordedSamples };
     }
 
+    function getStatus() {
+        return { srLastError, srAccumulatedFinal };
+    }
+
     return {
         isSpeechRecognitionSupported,
         start,
         stop,
         resetSession,
         getFullWavInfo,
+        getStatus,
     };
 })();

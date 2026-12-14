@@ -175,14 +175,12 @@ window.WarshMatcher = (() => {
             }
         }
 
-        let bestI = n;
-        if (useBanded) {
-            let bestScore = dp[n][m];
-            for (let i = 1; i <= n; i++) {
-                if (dp[i][m] > bestScore) {
-                    bestScore = dp[i][m];
-                    bestI = i;
-                }
+        let bestI = 1;
+        let bestScore = NEG_INF;
+        for (let i = 1; i <= n; i++) {
+            if (dp[i][m] > bestScore) {
+                bestScore = dp[i][m];
+                bestI = i;
             }
         }
 

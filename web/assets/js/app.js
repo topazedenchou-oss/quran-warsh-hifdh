@@ -48,7 +48,7 @@
 
     hifdh: {
       hasConfirmedRange: false,
-      displayMode: 'EMPTY_PAGE', // 'EMPTY_PAGE' | 'FIRST_LETTER' | 'BLANKS'
+      displayMode: 'EMPTY_PAGE', // 'EMPTY_PAGE' | 'FIRST_WORDS' | 'BLANKS'
       rangeParams: {
         mode: 'ayah',
         startPage: 1,
@@ -67,7 +67,10 @@
       isAnalyzing: false,
       durationSec: 0,
       liveTranscript: '',
+      lastChunkTailTokens: [],
+      interimConsumedCount: 0,
       chunkCount: 0,
+      chunkErrorCount: 0,
       chunkQueue: Promise.resolve(),
       lastWavUrl: null,
       errorWordAudioWindows: {}, // wordIdx -> { startMs, endMs }
@@ -917,7 +920,10 @@
     state.hifdh.rangeData = data;
     state.hifdh.cursorIndex = 0;
     state.hifdh.liveTranscript = '';
+    state.hifdh.lastChunkTailTokens = [];
+    state.hifdh.interimConsumedCount = 0;
     state.hifdh.chunkCount = 0;
+    state.hifdh.chunkErrorCount = 0;
     state.hifdh.lastWavUrl = null;
     state.hifdh.errorWordAudioWindows = {};
     state.hifdh.selAnchorIdx = null;
@@ -929,6 +935,10 @@
     state.hifdh.words = rawWords.map((w, idx) => ({
       ...w,
       idx,
+      isFirstInAyah:
+        Number(w.wordIndex) === 1 ||
+        idx === 0 ||
+        rawWords[idx - 1].ayahId !== w.ayahId,
       state: computeInitialWordState(idx, rawWords.length),
       errorReason: '',
     }));
@@ -955,7 +965,10 @@
     window.WarshVoiceRecorder.resetSession();
     state.hifdh.cursorIndex = 0;
     state.hifdh.liveTranscript = '';
+    state.hifdh.lastChunkTailTokens = [];
+    state.hifdh.interimConsumedCount = 0;
     state.hifdh.chunkCount = 0;
+    state.hifdh.chunkErrorCount = 0;
     state.hifdh.lastWavUrl = null;
     state.hifdh.errorWordAudioWindows = {};
     const total = state.hifdh.words.length;
@@ -989,12 +1002,8 @@
       `الصحيح: ${arDigits(correct)} / ${arDigits(words.length)} (${arDigits(pct)}٪) • دقة ${arDigits(state.precisionPct)}٪`;
   }
 
-  function getFirstGraphemeHint(text) {
-    const s = String(text || '').trim();
-    if (!s) return '؟';
-    // Include first base letter + any combining diacritics attached to it
-    const match = s.match(/^[\u0621-\u064A\u0671-\u06D3][\u064B-\u065F\u0670\u06D6-\u06ED]*/u);
-    return (match ? match[0] : s.charAt(0)) + '...';
+  function isFirstWordCueVisible() {
+    return state.hifdh.displayMode === 'FIRST_WORDS' || state.hifdh.displayMode === 'FIRST_LETTER';
   }
 
   function renderHifdhWords() {
@@ -1046,9 +1055,12 @@
       let extraClass = '';
 
       if (w.state === 'HIDDEN') {
-        if (state.hifdh.displayMode === 'FIRST_LETTER') {
-          extraClass = 'first-letter-only';
-          innerContent = escapeHtml(getFirstGraphemeHint(w.textWarsh));
+        const isFirstWordsMode =
+          state.hifdh.displayMode === 'FIRST_WORDS' ||
+          state.hifdh.displayMode === 'FIRST_LETTER';
+        if (isFirstWordsMode && w.isFirstInAyah) {
+          extraClass = 'cue-first-word';
+          innerContent = window.WarshTajwid.colorizeHtml(w.textWarsh, state.tajwidEnabled);
         } else {
           // Reserve realistic width while keeping text hidden
           innerContent = `<span style="visibility:hidden;">${escapeHtml(w.textWarsh)}</span>`;
@@ -1206,6 +1218,58 @@
     }
   }
 
+  function stripLeadingPreambleIfNeeded(rawText, words, cursorIndex) {
+    const trimmed = String(rawText || '').trim();
+    if (!trimmed || cursorIndex > 1 || !words || !words.length) return trimmed;
+
+    const firstExpectedNorm = window.WarshMatcher.normalize(words[0].textNormalized || words[0].textWarsh);
+    if (firstExpectedNorm.startsWith('اعوذ') || firstExpectedNorm.startsWith('بسم')) {
+      return trimmed;
+    }
+
+    const rawTokens = trimmed.split(/\s+/).filter(Boolean);
+    const normTokens = rawTokens.map((t) => window.WarshMatcher.normalize(t));
+    let drop = 0;
+
+    // Optional Isti'adha: أعوذ بالله من الشيطان الرجيم
+    if (normTokens[0] === 'اعوذ' || normTokens[0] === 'اعود') {
+      const idxR = normTokens.findIndex((t, i) => i >= 2 && i <= 6 && t.includes('رجيم'));
+      if (idxR >= 0) drop = idxR + 1;
+    }
+
+    // Optional Basmala: بسم الله الرحمن الرحيم
+    if (normTokens[drop] === 'بسم' && normTokens[drop + 1] === 'الله') {
+      const idxB = normTokens.findIndex((t, i) => i >= drop + 2 && i <= drop + 5 && t.includes('رحيم'));
+      if (idxB >= 0) drop = idxB + 1;
+    }
+
+    return drop > 0 ? rawTokens.slice(drop).join(' ') : trimmed;
+  }
+
+  function deduplicateBoundaryOverlap(rawTranscript) {
+    const rawWords = String(rawTranscript || '').trim().split(/\s+/).filter(Boolean);
+    if (!rawWords.length) return '';
+    const normWords = rawWords.map((w) => window.WarshMatcher.normalize(w));
+
+    let overlapCount = 0;
+    const prevTail = state.hifdh.lastChunkTailTokens || [];
+    if (prevTail.length > 0) {
+      const maxCheck = Math.min(2, prevTail.length, normWords.length);
+      for (let k = maxCheck; k >= 1; k--) {
+        const tailSlice = prevTail.slice(-k);
+        const headSlice = normWords.slice(0, k);
+        if (tailSlice.every((val, i) => val === headSlice[i])) {
+          overlapCount = k;
+          break;
+        }
+      }
+    }
+
+    const nonEmptyNorms = normWords.filter(Boolean);
+    state.hifdh.lastChunkTailTokens = nonEmptyNorms.slice(-2);
+    return rawWords.slice(overlapCount).join(' ');
+  }
+
   async function startHifdhRecording(append = false) {
     if (!state.hifdh.hasConfirmedRange) {
       showToast('يجب تحديد النطاق أولاً قبل بدء التسجيل');
@@ -1217,7 +1281,10 @@
       window.WarshVoiceRecorder.resetSession();
       state.hifdh.durationSec = 0;
       state.hifdh.liveTranscript = '';
+      state.hifdh.lastChunkTailTokens = [];
+      state.hifdh.interimConsumedCount = 0;
       state.hifdh.chunkCount = 0;
+      state.hifdh.chunkErrorCount = 0;
       state.hifdh.chunkQueue = Promise.resolve();
       state.hifdh.cursorIndex = 0;
       state.hifdh.errorWordAudioWindows = {};
@@ -1225,7 +1292,7 @@
 
     const useBrowserSR = state.engineMode !== 'GEMINI_CLOUD';
     if (useBrowserSR && !window.WarshVoiceRecorder.isSpeechRecognitionSupported()) {
-      showToast('التعرف الفوري للمتصفح غير مدعوم على هذا الجهاز؛ يوصى بمحرك Gemini السحابي.');
+      showToast('التعرف الفوري غير متاح في هذا المتصفح — سيتم تحليل الصوت المسجّل عند الإنهاء.');
     }
 
     try {
@@ -1236,12 +1303,33 @@
           state.hifdh.durationSec = sec;
           document.getElementById('rec-timer-badge').textContent = formatTimer(sec);
         },
-        onBrowserSpeechResult: ({ finalText, interimText }) => {
-          const combined = `${finalText} ${interimText}`.trim();
-          if (!combined) return;
-          state.hifdh.liveTranscript = combined;
-          document.getElementById('hifdh-live-text').textContent = combined;
-          applyRealtimeMatch(combined);
+        onBrowserSpeechError: (errCode) => {
+          document.getElementById('hifdh-chunk-badge').textContent = `تنبيه صوتي (${errCode})`;
+        },
+        onBrowserSpeechResult: (srPayload) => {
+          const finalDelta = typeof srPayload === 'string' ? srPayload : (srPayload.finalDelta || '');
+          const finalText = typeof srPayload === 'string' ? srPayload : (srPayload.finalText || '');
+          const interimText = typeof srPayload === 'string' ? '' : (srPayload.interimText || '');
+
+          const displayCombined = `${finalText} ${interimText}`.trim();
+          if (!displayCombined) return;
+
+          state.hifdh.liveTranscript = finalText || displayCombined;
+          document.getElementById('hifdh-live-text').textContent = displayCombined;
+
+          if (interimText) {
+            applyInterimTokens(interimText);
+          }
+
+          if (finalDelta) {
+            const rawTokens = finalDelta.trim().split(/\s+/).filter(Boolean);
+            const startOffset = Math.min(state.hifdh.interimConsumedCount, rawTokens.length);
+            const remaining = rawTokens.slice(startOffset).join(' ');
+            state.hifdh.interimConsumedCount = 0;
+            if (remaining) {
+              applyRealtimeMatch(remaining, null);
+            }
+          }
         },
         onSpeechChunk: (chunk) => {
           if (state.engineMode !== 'GEMINI_CLOUD') return;
@@ -1252,7 +1340,7 @@
           state.hifdh.chunkQueue = state.hifdh.chunkQueue.then(async () => {
             try {
               const snippetWords = state.hifdh.words
-                .slice(state.hifdh.cursorIndex, state.hifdh.cursorIndex + 25)
+                .slice(Math.max(0, state.hifdh.cursorIndex - 2), state.hifdh.cursorIndex + 25)
                 .map((w) => w.textWarsh)
                 .join(' ');
 
@@ -1261,14 +1349,17 @@
                 audioBase64: chunk.wavBase64,
                 contextPrompt: snippetWords,
               });
-              const tr = (res.transcript || '').trim();
-              if (tr) {
-                state.hifdh.liveTranscript = `${state.hifdh.liveTranscript} ${tr}`.trim();
+              const rawTr = (res.transcript || '').trim();
+              const deduped = deduplicateBoundaryOverlap(rawTr);
+              if (deduped) {
+                state.hifdh.liveTranscript = `${state.hifdh.liveTranscript} ${deduped}`.trim();
                 document.getElementById('hifdh-live-text').textContent = state.hifdh.liveTranscript;
-                applyRealtimeMatch(tr, chunk);
+                applyRealtimeMatch(deduped, chunk);
               }
             } catch (_) {
-              // Silent resilience on intermediate chunk; final pass handles whole audio
+              state.hifdh.chunkErrorCount++;
+              document.getElementById('hifdh-chunk-badge').textContent =
+                `${arDigits(state.hifdh.chunkCount)} مقطع (${arDigits(state.hifdh.chunkErrorCount)} تعثر)`;
             }
           });
         },
@@ -1276,21 +1367,67 @@
 
       state.hifdh.isRecording = true;
       state.hifdh.isPaused = false;
+      document.getElementById('hifdh-live-text').textContent = 'جاري الاستماع لتلاوتك...';
       updateRecordingUI();
     } catch (err) {
       showToast(`تعذر فتح الميكروفون: ${err.message}`);
     }
   }
 
+  function applyInterimTokens(interimText) {
+    const rawTokens = String(interimText || '').trim().split(/\s+/).filter(Boolean);
+    if (rawTokens.length <= state.hifdh.interimConsumedCount) return;
+
+    const sliceText = rawTokens.slice(state.hifdh.interimConsumedCount).join(' ');
+    const cleaned = stripLeadingPreambleIfNeeded(sliceText, state.hifdh.words, state.hifdh.cursorIndex);
+    if (!cleaned) return;
+
+    const threshold = state.precisionPct / 100;
+    const res = window.WarshMatcher.matchTranscript(
+      state.hifdh.words,
+      state.hifdh.cursorIndex,
+      cleaned,
+      threshold,
+      2
+    );
+
+    if (res.matchedAny) {
+      // Commit only positive CORRECT matches tentatively during interim speech; defer skips to final
+      let changed = false;
+      let highestCorrect = state.hifdh.cursorIndex - 1;
+      for (let i = state.hifdh.cursorIndex; i < res.nextCursorIndex && i < state.hifdh.words.length; i++) {
+        if (res.updatedWords[i].state === 'CORRECT' && state.hifdh.words[i].state !== 'CORRECT') {
+          state.hifdh.words[i].state = 'CORRECT';
+          state.hifdh.words[i].errorReason = '';
+          highestCorrect = i;
+          changed = true;
+        }
+      }
+      if (changed) {
+        state.hifdh.cursorIndex = Math.max(state.hifdh.cursorIndex, highestCorrect + 1);
+        state.hifdh.interimConsumedCount = rawTokens.length;
+        updateHifdhStatsBadge();
+        renderHifdhWords();
+      }
+    }
+  }
+
   function applyRealtimeMatch(transcriptText, chunkInfo = null) {
+    const cleaned = stripLeadingPreambleIfNeeded(
+      transcriptText,
+      state.hifdh.words,
+      state.hifdh.cursorIndex
+    );
+    if (!cleaned) return;
+
     const threshold = state.precisionPct / 100;
     const prevCursor = state.hifdh.cursorIndex;
     const res = window.WarshMatcher.matchTranscript(
       state.hifdh.words,
       state.hifdh.cursorIndex,
-      transcriptText,
+      cleaned,
       threshold,
-      2
+      3
     );
     state.hifdh.words = res.updatedWords;
     state.hifdh.cursorIndex = res.nextCursorIndex;
@@ -1324,10 +1461,37 @@
     }
   }
 
+  function countNormalizedTokens(text) {
+    return String(text || '')
+      .split(/\s+/)
+      .map((t) => window.WarshMatcher.normalize(t))
+      .filter(Boolean).length;
+  }
+
+  function applyAlignedWordsToState(transcript) {
+    const cleaned = stripLeadingPreambleIfNeeded(transcript, state.hifdh.words, 0);
+    if (!cleaned) return false;
+    const aligned = window.WarshMatcher.alignFullRecitation(
+      state.hifdh.words,
+      cleaned,
+      state.precisionPct / 100
+    );
+    state.hifdh.words = aligned.updatedWords;
+    state.hifdh.cursorIndex = aligned.nextCursorIndex;
+    return aligned.matchedAny;
+  }
+
   async function finishAndAnalyzeHifdh() {
     if (!state.hifdh.hasConfirmedRange) return;
 
     const stopRes = window.WarshVoiceRecorder.stop();
+    const srStatus = window.WarshVoiceRecorder.getStatus
+      ? window.WarshVoiceRecorder.getStatus()
+      : { srAccumulatedFinal: '', srLastError: '' };
+    if (srStatus.srAccumulatedFinal && !state.hifdh.liveTranscript) {
+      state.hifdh.liveTranscript = srStatus.srAccumulatedFinal;
+    }
+
     state.hifdh.isRecording = false;
     state.hifdh.isPaused = false;
     state.hifdh.isAnalyzing = true;
@@ -1338,10 +1502,10 @@
     finishBtn.textContent = 'جاري تحليل التلاوة...';
 
     try {
-      // Wait briefly for in-flight VAD chunk calls
+      // Wait for pending live VAD chunk requests before full analysis
       await Promise.race([
         state.hifdh.chunkQueue,
-        new Promise((resolve) => setTimeout(resolve, 4000)),
+        new Promise((resolve) => setTimeout(resolve, 8000)),
       ]);
 
       const fullWav = (stopRes && stopRes.wavUrl) ? stopRes : window.WarshVoiceRecorder.getFullWavInfo();
@@ -1349,10 +1513,11 @@
         state.hifdh.lastWavUrl = fullWav.wavUrl;
       }
 
+      const canUploadFullWav = Boolean(fullWav && fullWav.wavBase64 && fullWav.wavBase64.length <= 7_000_000);
       let aiFeedback = '';
       let usedModel = '';
 
-      if (state.engineMode === 'GEMINI_CLOUD' && fullWav && fullWav.wavBase64) {
+      if (state.engineMode === 'GEMINI_CLOUD' && canUploadFullWav) {
         try {
           const payloadWords = state.hifdh.words.map((w) => ({ textWarsh: w.textWarsh }));
           const res = await apiPost('./api/speech.php', {
@@ -1362,16 +1527,20 @@
             precisionPct: state.precisionPct,
           });
           const analysis = res.analysis || {};
-          if (analysis.transcript) {
-            state.hifdh.liveTranscript = analysis.transcript;
-            document.getElementById('hifdh-live-text').textContent = analysis.transcript;
+          const effectiveTr = (analysis.transcript || state.hifdh.liveTranscript || '').trim();
+          if (effectiveTr) {
+            state.hifdh.liveTranscript = effectiveTr;
+            document.getElementById('hifdh-live-text').textContent = effectiveTr;
           }
+
           const lastEval = Number.isFinite(analysis.lastEvaluatedIndex)
             ? Math.min(state.hifdh.words.length - 1, analysis.lastEvaluatedIndex)
             : -1;
           const errMap = analysis.errorsByIndex || {};
+          const tokenCount = countNormalizedTokens(effectiveTr);
 
-          if (lastEval >= 0) {
+          // If Gemini returned realistic lastEvaluatedIndex, apply it; otherwise use local full alignment on transcript
+          if (lastEval >= 0 && !(lastEval === 0 && tokenCount >= 3)) {
             for (let i = 0; i <= lastEval; i++) {
               if (errMap[i] !== undefined) {
                 state.hifdh.words[i].state = 'ERROR';
@@ -1381,39 +1550,59 @@
                 state.hifdh.words[i].errorReason = '';
               }
             }
-          } else if (analysis.transcript) {
-            const aligned = window.WarshMatcher.alignFullRecitation(
-              state.hifdh.words,
-              analysis.transcript,
-              state.precisionPct / 100
-            );
-            state.hifdh.words = aligned.updatedWords;
+            state.hifdh.cursorIndex = lastEval + 1;
+          } else if (effectiveTr) {
+            applyAlignedWordsToState(effectiveTr);
           }
+
           aiFeedback = analysis.feedbackAr || '';
           usedModel = 'Gemini Flash-Lite';
         } catch (gemErr) {
-          showToast(`تعذر التحليل السحابي لـ Gemini (${gemErr.message}) — تم اعتماد المطابقة المحلية.`);
+          showToast(`تعذر التحليل السحابي الكامل لـ Gemini (${gemErr.message}) — تم اعتماد المطابقة المحلية.`);
           if (state.hifdh.liveTranscript) {
-            const aligned = window.WarshMatcher.alignFullRecitation(
-              state.hifdh.words,
-              state.hifdh.liveTranscript,
-              state.precisionPct / 100
-            );
-            state.hifdh.words = aligned.updatedWords;
+            applyAlignedWordsToState(state.hifdh.liveTranscript);
+          } else {
+            // Last-chance transcription via gemini_chunk if analyze JSON failed
+            try {
+              const fb = await apiPost('./api/speech.php', {
+                action: 'gemini_chunk',
+                audioBase64: fullWav.wavBase64,
+                contextPrompt: state.hifdh.words.slice(0, 30).map((w) => w.textWarsh).join(' '),
+              });
+              if (fb.transcript) {
+                state.hifdh.liveTranscript = fb.transcript.trim();
+                document.getElementById('hifdh-live-text').textContent = state.hifdh.liveTranscript;
+                applyAlignedWordsToState(state.hifdh.liveTranscript);
+              }
+            } catch (_) {}
           }
         }
       } else {
-        // LOCAL_BROWSER or OPENROUTER_FREE full alignment
-        if (state.hifdh.liveTranscript) {
-          const aligned = window.WarshMatcher.alignFullRecitation(
-            state.hifdh.words,
-            state.hifdh.liveTranscript,
-            state.precisionPct / 100
-          );
-          state.hifdh.words = aligned.updatedWords;
+        // LOCAL_BROWSER / OPENROUTER_FREE / oversized WAV
+        let effectiveTr = (state.hifdh.liveTranscript || '').trim();
+
+        // Mobile fallback: if Browser Web Speech captured no transcript despite clean WAV, use server Gemini if configured
+        if (!effectiveTr && canUploadFullWav && (state.serverStatus.hasGeminiKey || state.customGeminiKey)) {
+          try {
+            const fb = await apiPost('./api/speech.php', {
+              action: 'gemini_chunk',
+              audioBase64: fullWav.wavBase64,
+              contextPrompt: state.hifdh.words.slice(0, 30).map((w) => w.textWarsh).join(' '),
+            });
+            if (fb.transcript && fb.transcript.trim()) {
+              effectiveTr = fb.transcript.trim();
+              state.hifdh.liveTranscript = effectiveTr;
+              document.getElementById('hifdh-live-text').textContent = effectiveTr;
+              showToast('تم تفريغ الصوت المسجل تلقائياً لعدم توفر الإملاء الصوتي في المتصفح.');
+            }
+          } catch (_) {}
         }
 
-        if (state.engineMode === 'OPENROUTER_FREE') {
+        if (effectiveTr) {
+          applyAlignedWordsToState(effectiveTr);
+        }
+
+        if (state.engineMode === 'OPENROUTER_FREE' && effectiveTr) {
           try {
             const missed = state.hifdh.words
               .filter((w) => w.state === 'ERROR')
@@ -1425,7 +1614,7 @@
               .join(' ');
             const res = await apiPost('./api/speech.php', {
               action: 'openrouter_feedback',
-              transcript: state.hifdh.liveTranscript || '(لم يتم التقاط نص واضح)',
+              transcript: effectiveTr,
               expectedSnippet,
               missedWords: missed,
             });
@@ -1435,6 +1624,10 @@
             aiFeedback = `تعذّر الحصول على مراجعة OpenRouter (${orErr.message}).`;
           }
         }
+      }
+
+      if (!state.hifdh.liveTranscript.trim()) {
+        showToast('لم يُلتقط كلام مقروء في التسجيل — تأكد من الصوت أو اختر محرك Gemini.');
       }
 
       updateHifdhStatsBadge();

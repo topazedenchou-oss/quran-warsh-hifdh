@@ -531,8 +531,10 @@ button {
   color: transparent;
 }
 
-.hifdh-word.state-HIDDEN.first-letter-only {
-  color: var(--muted);
+.hifdh-word.state-HIDDEN.cue-first-word {
+  background: var(--hint-bg);
+  color: var(--on-surface);
+  border: 1px dashed var(--hint);
 }
 
 .hifdh-word.state-HIDDEN .ayah-end-visible {
