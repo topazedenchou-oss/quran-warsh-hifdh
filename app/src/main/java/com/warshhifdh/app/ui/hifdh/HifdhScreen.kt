@@ -28,6 +28,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material3.FilledTonalIconButton
+import com.warshhifdh.app.data.repository.MushafThemeMode
+import com.warshhifdh.app.ui.components.AppSectionTab
+import com.warshhifdh.app.ui.components.UnifiedTopBar
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
@@ -108,7 +116,11 @@ import kotlin.math.roundToInt
 fun HifdhScreen(
     pageNumber: Int,
     viewModel: HifdhViewModel,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onOpenIndex: () -> Unit = {},
+    onSelectTheme: (MushafThemeMode) -> Unit = {},
+    onOpenTajwidLegend: () -> Unit = {},
+    onOpenPrivacyPolicy: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val audioState by viewModel.audioState.collectAsStateWithLifecycle()
@@ -118,7 +130,8 @@ fun HifdhScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val micPermissionMessage = stringResource(R.string.hifdh_mic_permission)
-    var showEngineMenu by remember { mutableStateOf(false) }
+    // [LLM API COMMENTED - LOCAL ONLY]
+    // var showEngineMenu by remember { mutableStateOf(false) }
 
     LaunchedEffect(pageNumber) {
         viewModel.loadPage(pageNumber)
@@ -142,103 +155,34 @@ fun HifdhScreen(
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
+        containerColor = MaterialTheme.colorScheme.background,
+        contentColor = MaterialTheme.colorScheme.onBackground,
         topBar = {
-            CenterAlignedTopAppBar(
-                navigationIcon = {
-                    IconButton(onClick = {
+            UnifiedTopBar(
+                activeTab = AppSectionTab.HIFDH,
+                onSelectTab = { tab ->
+                    if (tab == AppSectionTab.MUSHAF) {
                         viewModel.stopAndResetRecording()
                         viewModel.stopAudioPlayback()
                         onBack()
-                    }) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.hifdh_back)
-                        )
                     }
                 },
-                title = {
-                    Text(
-                        text = "${stringResource(R.string.hifdh_title)} • ${stringResource(R.string.page_label, uiState.pageNumber)}",
-                        fontWeight = FontWeight.Bold
-                    )
+                onOpenIndex = {
+                    viewModel.stopAndResetRecording()
+                    viewModel.stopAudioPlayback()
+                    onOpenIndex()
                 },
-                actions = {
-                    Box {
-                        FilterChip(
-                            selected = uiState.engineMode != RecognitionEngineMode.OFFLINE_WHISPER,
-                            enabled = !uiState.isRecording && !uiState.isAnalyzing,
-                            onClick = { showEngineMenu = true },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = when (uiState.engineMode) {
-                                        RecognitionEngineMode.GEMINI_API -> Icons.Default.CloudDone
-                                        RecognitionEngineMode.OPENROUTER_API -> Icons.Default.Hub
-                                        RecognitionEngineMode.OFFLINE_WHISPER -> Icons.Default.PhoneAndroid
-                                    },
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            },
-                            label = {
-                                Text(
-                                    stringResource(
-                                        when (uiState.engineMode) {
-                                            RecognitionEngineMode.GEMINI_API -> R.string.engine_badge_gemini
-                                            RecognitionEngineMode.OPENROUTER_API -> R.string.engine_badge_openrouter
-                                            RecognitionEngineMode.OFFLINE_WHISPER -> R.string.engine_badge_offline
-                                        }
-                                    ),
-                                    style = MaterialTheme.typography.labelSmall
-                                )
-                            }
-                        )
-                        DropdownMenu(
-                            expanded = showEngineMenu,
-                            onDismissRequest = { showEngineMenu = false }
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.engine_badge_gemini)) },
-                                enabled = uiState.hasGeminiKey,
-                                leadingIcon = { Icon(Icons.Default.CloudDone, contentDescription = null) },
-                                onClick = {
-                                    viewModel.selectEngineMode(RecognitionEngineMode.GEMINI_API)
-                                    showEngineMenu = false
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.engine_badge_openrouter)) },
-                                enabled = uiState.hasOpenRouterKey,
-                                leadingIcon = { Icon(Icons.Default.Hub, contentDescription = null) },
-                                onClick = {
-                                    viewModel.selectEngineMode(RecognitionEngineMode.OPENROUTER_API)
-                                    showEngineMenu = false
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.engine_badge_offline)) },
-                                leadingIcon = { Icon(Icons.Default.PhoneAndroid, contentDescription = null) },
-                                onClick = {
-                                    viewModel.selectEngineMode(RecognitionEngineMode.OFFLINE_WHISPER)
-                                    showEngineMenu = false
-                                }
-                            )
-                        }
-                    }
-                    IconButton(
-                        enabled = !uiState.isRecording && !uiState.isAnalyzing,
-                        onClick = viewModel::openRangeSheet
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Tune,
-                            contentDescription = stringResource(R.string.hifdh_select_range)
-                        )
-                    }
-                }
+                onSelectTheme = onSelectTheme,
+                onOpenTajwidLegend = onOpenTajwidLegend,
+                onOpenPrivacyPolicy = onOpenPrivacyPolicy
             )
+            /* [LLM API COMMENTED - LOCAL ONLY] Ancienne topBar avec badge Gemini/OpenRouter/Offline
+            CenterAlignedTopAppBar(...)
+            */
         },
         bottomBar = {
             Column(modifier = Modifier.fillMaxWidth()) {
-                if (audioState.hasMedia && !uiState.isRecording) {
+                if (audioState.hasMedia && !uiState.isRecording && !uiState.isPaused) {
                     AudioPlayerBar(
                         audioState = audioState,
                         onTogglePlayPause = viewModel::toggleAudioPlayPause,
@@ -254,99 +198,120 @@ fun HifdhScreen(
                     )
                 }
 
-                Surface(tonalElevation = 6.dp, shadowElevation = 8.dp) {
-                    Column(
+                // Barre inférieure compacte sur une seule ligne (~52dp) pour laisser l'espace au Coran
+                Surface(tonalElevation = 4.dp, shadowElevation = 6.dp) {
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                            .navigationBarsPadding()
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if (uiState.hasRecording && !uiState.isRecording && !uiState.isAnalyzing) {
-                            FilledTonalButton(
-                                onClick = viewModel::togglePlayMyRecording,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Icon(
-                                    imageVector = if (isPlayingRecording) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                    contentDescription = null
-                                )
-                                Spacer(modifier = Modifier.padding(4.dp))
-                                Text(
-                                    stringResource(
-                                        if (isPlayingRecording) R.string.hifdh_stop_mine else R.string.hifdh_listen_mine
-                                    )
-                                )
-                            }
+                        Button(
+                            enabled = uiState.hasConfirmedRange && !uiState.isAnalyzing && uiState.words.isNotEmpty(),
+                            onClick = {
+                                val hasPerm = ContextCompat.checkSelfPermission(
+                                    context,
+                                    Manifest.permission.RECORD_AUDIO
+                                ) == PackageManager.PERMISSION_GRANTED
+                                if (hasPerm) {
+                                    viewModel.toggleRecording()
+                                } else {
+                                    permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = when {
+                                    uiState.isRecording -> Color(0xFFEF6C00)
+                                    uiState.isPaused -> Color(0xFF2E7D32)
+                                    else -> MaterialTheme.colorScheme.primary
+                                }
+                            ),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                            modifier = Modifier
+                                .weight(1.2f)
+                                .height(40.dp)
+                        ) {
+                            Icon(
+                                imageVector = when {
+                                    uiState.isRecording -> Icons.Default.Pause
+                                    uiState.isPaused -> Icons.Default.PlayArrow
+                                    else -> Icons.Default.Mic
+                                },
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = when {
+                                    uiState.isRecording -> stringResource(R.string.hifdh_mic_pause_short)
+                                    uiState.isPaused -> stringResource(R.string.hifdh_mic_resume_short)
+                                    else -> stringResource(R.string.hifdh_mic_start_short)
+                                },
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
                         }
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                        FilledTonalButton(
+                            enabled = !uiState.isAnalyzing && uiState.words.isNotEmpty(),
+                            onClick = viewModel::revealHint,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                            modifier = Modifier.height(40.dp)
                         ) {
-                            Button(
-                                enabled = uiState.hasConfirmedRange && !uiState.isAnalyzing && uiState.words.isNotEmpty(),
-                                onClick = {
-                                    val hasPerm = ContextCompat.checkSelfPermission(
-                                        context,
-                                        Manifest.permission.RECORD_AUDIO
-                                    ) == PackageManager.PERMISSION_GRANTED
-                                    if (hasPerm) {
-                                        viewModel.toggleRecording()
-                                    } else {
-                                        permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                                    }
-                                },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = when {
-                                        uiState.isRecording -> Color(0xFFEF6C00)
-                                        uiState.isPaused -> Color(0xFF2E7D32)
-                                        else -> MaterialTheme.colorScheme.primary
-                                    }
-                                ),
-                                modifier = Modifier.weight(1f)
+                            Icon(
+                                Icons.Default.Visibility,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = stringResource(R.string.hifdh_hint_short),
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1
+                            )
+                        }
+
+                        OutlinedButton(
+                            enabled = uiState.hasConfirmedRange && !uiState.isAnalyzing && uiState.words.isNotEmpty(),
+                            onClick = viewModel::finishAndAnalyzeSession,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                            modifier = Modifier.height(40.dp)
+                        ) {
+                            if (uiState.isAnalyzing) {
+                                CircularProgressIndicator(
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            } else {
+                                Icon(
+                                    Icons.Default.Check,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = stringResource(R.string.hifdh_finish_short),
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1
+                            )
+                        }
+
+                        if (uiState.hasRecording && !uiState.isRecording && !uiState.isAnalyzing) {
+                            FilledTonalIconButton(
+                                onClick = viewModel::togglePlayMyRecording,
+                                modifier = Modifier.size(40.dp)
                             ) {
                                 Icon(
-                                    imageVector = when {
-                                        uiState.isRecording -> Icons.Default.Pause
-                                        uiState.isPaused -> Icons.Default.PlayArrow
-                                        else -> Icons.Default.Mic
-                                    },
-                                    contentDescription = null
+                                    imageVector = if (isPlayingRecording) Icons.Default.Pause else Icons.AutoMirrored.Filled.VolumeUp,
+                                    contentDescription = stringResource(
+                                        if (isPlayingRecording) R.string.hifdh_stop_mine else R.string.hifdh_listen_mine
+                                    ),
+                                    modifier = Modifier.size(18.dp)
                                 )
-                                Spacer(modifier = Modifier.padding(4.dp))
-                                Text(
-                                    text = when {
-                                        uiState.isRecording -> stringResource(R.string.hifdh_mic_pause)
-                                        uiState.isPaused -> stringResource(R.string.hifdh_mic_resume)
-                                        else -> stringResource(R.string.hifdh_mic_start)
-                                    }
-                                )
-                            }
-
-                            FilledTonalButton(
-                                enabled = !uiState.isAnalyzing && uiState.words.isNotEmpty(),
-                                onClick = viewModel::revealHint
-                            ) {
-                                Icon(Icons.Default.Visibility, contentDescription = null)
-                                Spacer(modifier = Modifier.padding(3.dp))
-                                Text(stringResource(R.string.hifdh_hint))
-                            }
-
-                            OutlinedButton(
-                                enabled = uiState.hasConfirmedRange && !uiState.isAnalyzing && uiState.words.isNotEmpty(),
-                                onClick = viewModel::finishAndAnalyzeSession
-                            ) {
-                                if (uiState.isAnalyzing) {
-                                    CircularProgressIndicator(
-                                        strokeWidth = 2.dp,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                } else {
-                                    Icon(Icons.Default.Check, contentDescription = null)
-                                }
-                                Spacer(modifier = Modifier.padding(3.dp))
-                                Text(stringResource(R.string.hifdh_finish))
                             }
                         }
                     }
@@ -358,177 +323,196 @@ fun HifdhScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .padding(horizontal = 14.dp, vertical = 6.dp)
                 .verticalScroll(rememberScrollState())
         ) {
             if (!uiState.hasConfirmedRange) {
+                // Étape 1 claire pour tous les âges : choisir le نطاق
                 Card(
                     colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f)
+                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
                     ),
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = stringResource(R.string.hifdh_filter_required_banner),
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.weight(1f)
+                            text = stringResource(R.string.hifdh_step_one_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
-                        Spacer(modifier = Modifier.padding(4.dp))
-                        Button(onClick = viewModel::openRangeSheet) {
-                            Text(stringResource(R.string.hifdh_select_range))
+                        Text(
+                            text = stringResource(R.string.hifdh_step_one_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        Button(
+                            onClick = viewModel::openRangeSheet,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.hifdh_select_range),
+                                fontWeight = FontWeight.Bold
+                            )
                         }
                     }
                 }
                 Spacer(modifier = Modifier.height(8.dp))
-            }
-
-            // Carte récapitulative du مقطع (Plage) + bouton تحديد النطاق + écoute audio
-            Card(
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f)
-                ),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+            } else {
+                // Bande compacte du النطاق + écoute + modes d'affichage
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.42f)
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = uiState.rangeLabel.ifBlank {
-                                    stringResource(R.string.page_label, uiState.pageNumber)
-                                },
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "${stringResource(R.string.ayah_count_label, uiState.totalAyahCount)} • ${uiState.totalWordsCount} كلمة • ${stringResource(R.string.hifdh_precision_badge, uiState.matchingPrecisionPct)}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        FilledTonalButton(
-                            enabled = !uiState.isRecording && !uiState.isAnalyzing,
-                            onClick = viewModel::openRangeSheet
-                        ) {
-                            Icon(
-                                Icons.Default.Tune,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.padding(3.dp))
-                            Text(stringResource(R.string.hifdh_select_range))
-                        }
-                    }
-
-                    // Contrôles pour sélectionner du texte / des versets et écouter la récitation audio
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        FilterChip(
-                            selected = uiState.audioSelectMode,
-                            enabled = !uiState.isRecording && !uiState.isAnalyzing,
-                            onClick = viewModel::toggleAudioSelectMode,
-                            leadingIcon = {
-                                Icon(
-                                    Icons.Default.TouchApp,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            },
-                            label = {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    stringResource(
-                                        if (uiState.audioSelectMode) R.string.hifdh_audio_select_done
-                                        else R.string.hifdh_audio_select_mode
-                                    )
+                                    text = uiState.rangeLabel.ifBlank {
+                                        stringResource(R.string.page_label, uiState.pageNumber)
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "${stringResource(R.string.ayah_count_label, uiState.totalAyahCount)} • ${uiState.totalWordsCount} كلمة • ${stringResource(R.string.hifdh_precision_badge, uiState.matchingPrecisionPct)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                        )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                FilledTonalButton(
+                                    enabled = !uiState.isRecording && !uiState.isAnalyzing && uiState.words.isNotEmpty(),
+                                    onClick = viewModel::playSelectedAudio,
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                    modifier = Modifier.height(34.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Default.PlayCircleOutline,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    val selCount = uiState.selectedAudioAyahIds.size
+                                    Text(
+                                        text = when {
+                                            selCount == 1 -> stringResource(R.string.hifdh_audio_listen_one)
+                                            selCount > 1 -> stringResource(R.string.hifdh_audio_listen_selected, selCount)
+                                            else -> stringResource(R.string.hifdh_listen_short)
+                                        },
+                                        style = MaterialTheme.typography.labelMedium
+                                    )
+                                }
+                                OutlinedButton(
+                                    enabled = !uiState.isRecording && !uiState.isAnalyzing,
+                                    onClick = viewModel::openRangeSheet,
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                    modifier = Modifier.height(34.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Default.Tune,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = stringResource(R.string.hifdh_change_range),
+                                        style = MaterialTheme.typography.labelMedium
+                                    )
+                                }
+                            }
+                        }
 
-                        FilledTonalButton(
-                            enabled = !uiState.isRecording && !uiState.isAnalyzing && uiState.words.isNotEmpty(),
-                            onClick = viewModel::playSelectedAudio
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Icon(
-                                Icons.Default.PlayCircleOutline,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
+                            FilterChip(
+                                selected = uiState.mode == HifdhMode.EMPTY_PAGE,
+                                onClick = { viewModel.setMode(HifdhMode.EMPTY_PAGE) },
+                                label = { Text(stringResource(R.string.hifdh_mode_empty), style = MaterialTheme.typography.labelSmall) }
                             )
-                            Spacer(modifier = Modifier.padding(3.dp))
-                            val selCount = uiState.selectedAudioAyahIds.size
-                            Text(
-                                text = when {
-                                    selCount == 1 -> stringResource(R.string.hifdh_audio_listen_one)
-                                    selCount > 1 -> stringResource(R.string.hifdh_audio_listen_selected, selCount)
-                                    else -> stringResource(R.string.hifdh_audio_listen_range)
+                            FilterChip(
+                                selected = uiState.mode == HifdhMode.FIRST_WORDS,
+                                onClick = { viewModel.setMode(HifdhMode.FIRST_WORDS) },
+                                label = { Text(stringResource(R.string.hifdh_mode_first), style = MaterialTheme.typography.labelSmall) }
+                            )
+                            FilterChip(
+                                selected = uiState.mode == HifdhMode.FILL_BLANKS,
+                                onClick = { viewModel.setMode(HifdhMode.FILL_BLANKS) },
+                                label = { Text(stringResource(R.string.hifdh_mode_blanks), style = MaterialTheme.typography.labelSmall) }
+                            )
+                            FilterChip(
+                                selected = uiState.audioSelectMode,
+                                enabled = !uiState.isRecording && !uiState.isAnalyzing,
+                                onClick = viewModel::toggleAudioSelectMode,
+                                leadingIcon = {
+                                    Icon(
+                                        Icons.Default.TouchApp,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                },
+                                label = {
+                                    Text(
+                                        stringResource(
+                                            if (uiState.audioSelectMode) R.string.hifdh_audio_select_done
+                                            else R.string.hifdh_audio_select_mode
+                                        ),
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
                                 }
                             )
-                        }
-
-                        if (uiState.selectedAudioAyahIds.isNotEmpty()) {
-                            OutlinedButton(
-                                enabled = !uiState.isRecording && !uiState.isAnalyzing,
-                                onClick = viewModel::clearAudioSelection
-                            ) {
-                                Icon(
-                                    Icons.Default.Clear,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
+                            if (uiState.selectedAudioAyahIds.isNotEmpty()) {
+                                FilterChip(
+                                    selected = false,
+                                    enabled = !uiState.isRecording && !uiState.isAnalyzing,
+                                    onClick = viewModel::clearAudioSelection,
+                                    leadingIcon = {
+                                        Icon(Icons.Default.Clear, contentDescription = null, modifier = Modifier.size(14.dp))
+                                    },
+                                    label = {
+                                        Text(
+                                            stringResource(R.string.hifdh_audio_clear_selection),
+                                            style = MaterialTheme.typography.labelSmall
+                                        )
+                                    }
                                 )
-                                Spacer(modifier = Modifier.padding(2.dp))
-                                Text(stringResource(R.string.hifdh_audio_clear_selection))
                             }
                         }
-                    }
 
-                    if (uiState.audioSelectMode) {
-                        Text(
-                            text = stringResource(R.string.hifdh_audio_select_hint),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary
-                        )
+                        if (uiState.audioSelectMode) {
+                            Text(
+                                text = stringResource(R.string.hifdh_audio_select_hint),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
                     }
                 }
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FilterChip(
-                    selected = uiState.mode == HifdhMode.EMPTY_PAGE,
-                    onClick = { viewModel.setMode(HifdhMode.EMPTY_PAGE) },
-                    label = { Text(stringResource(R.string.hifdh_mode_empty)) }
-                )
-                FilterChip(
-                    selected = uiState.mode == HifdhMode.FIRST_WORDS,
-                    onClick = { viewModel.setMode(HifdhMode.FIRST_WORDS) },
-                    label = { Text(stringResource(R.string.hifdh_mode_first)) }
-                )
-                FilterChip(
-                    selected = uiState.mode == HifdhMode.FILL_BLANKS,
-                    onClick = { viewModel.setMode(HifdhMode.FILL_BLANKS) },
-                    label = { Text(stringResource(R.string.hifdh_mode_blanks)) }
-                )
             }
 
             if (uiState.isRecording || uiState.isPaused || uiState.isAnalyzing || uiState.noSpeechDetected || uiState.lastTranscript.isNotBlank() || uiState.lastAccuracyPct != null) {
@@ -650,6 +634,7 @@ fun HifdhScreen(
                                 maxLines = 3
                             )
                         }
+                        /* [LLM API COMMENTED - LOCAL ONLY]
                         if (uiState.openRouterCreditRequired) {
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
@@ -674,6 +659,7 @@ fun HifdhScreen(
                                 color = MaterialTheme.colorScheme.primary
                             )
                         }
+                        */
                     }
                 }
             }
@@ -764,9 +750,14 @@ fun HifdhScreen(
                             segmentWords.forEach { word ->
                                 val globalIdx = wordIndexMap[word.id] ?: -1
                                 val isActiveCursor = uiState.isRecording && globalIdx == uiState.cursorIndex
+                                val defaultRevealedColor = MaterialTheme.colorScheme.onBackground
                                 val baseTextColor = when (word.state) {
                                     WordState.HIDDEN -> Color.Transparent
-                                    WordState.CORRECT -> Color(0xFF1B5E20)
+                                    WordState.CORRECT -> when {
+                                        uiState.tajwidColorsEnabled -> defaultRevealedColor
+                                        uiState.isDarkTheme -> Color(0xFF81C784)
+                                        else -> Color(0xFF1B5E20)
+                                    }
                                     WordState.ERROR -> Color(0xFFD32F2F)
                                     WordState.HINT -> Color(0xFFEF6C00)
                                 }
@@ -780,7 +771,6 @@ fun HifdhScreen(
                                         .background(Color(0xFFEF6C00).copy(alpha = 0.14f))
                                     else -> Modifier
                                 }
-                                val defaultRevealedColor = MaterialTheme.colorScheme.onBackground
                                 val displayAnnotated = remember(
                                     word.textWarsh,
                                     word.state,

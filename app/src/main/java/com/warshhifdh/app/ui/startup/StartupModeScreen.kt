@@ -106,6 +106,8 @@ fun StartupModeScreen(
                 textAlign = TextAlign.Center
             )
 
+            // [LLM API COMMENTED - LOCAL ONLY] Cartes Gemini API & OpenRouter désactivées
+            /*
             // Carte 1 : Mode Gemini API
             val geminiPrev = lastMode == RecognitionEngineMode.GEMINI_API
             Card(
@@ -292,6 +294,7 @@ fun StartupModeScreen(
             }
 
             // Carte 3 : Mode Offline Whisper
+            */
             val offlinePrev = lastMode == RecognitionEngineMode.OFFLINE_WHISPER
             OutlinedCard(
                 shape = RoundedCornerShape(16.dp),

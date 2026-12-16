@@ -1,9 +1,10 @@
-const CACHE_NAME = 'warsh-hifdh-v3';
+const CACHE_NAME = 'warsh-hifdh-v4';
 const APP_SHELL = [
   './',
   './index.php',
   './manifest.webmanifest',
   './assets/icon.svg',
+  './assets/logo.png',
   './assets/css/app.css',
   './assets/js/warshTajwid.js',
   './assets/js/wordMatcher.js',

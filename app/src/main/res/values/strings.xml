@@ -16,7 +16,7 @@
     <string name="ayah_count_label">%1$d آية</string>
     <string name="theme_light">نهاري</string>
     <string name="theme_sepia">ورقي</string>
-    <string name="theme_oled">ليلي OLED</string>
+    <string name="theme_oled">ليلي</string>
     <string name="empty_page_notice">لا تتوفر بيانات هذه الصفحة في قاعدة الاختبار الحالية (الصفحات المتوفرة: 1، 2، 604)</string>
     <string name="no_bookmarks">لا توجد علامات محفوظة بعد. اضغط مطولاً على أي آية لإضافتها.</string>
     <string name="ayah_label">الآية %1$d</string>
@@ -58,7 +58,7 @@
     <string name="hifdh_hint">تلميح</string>
     <string name="hifdh_finish">تحليل وإنهاء</string>
     <string name="hifdh_back">رجوع للمصحف</string>
-    <string name="hifdh_model_missing">نموذج الصوت غير موجود (ggml-base-quran-q5_0.bin). يمكنك استخدام زر التلميح للتجربة.</string>
+    <string name="hifdh_model_missing">نموذج الصوت المحلي غير موجود (ggml-whisper-base-ar-quran-q8_0.bin). يمكنك استخدام زر التلميح للتجربة.</string>
     <string name="hifdh_mic_permission">يرجى منح صلاحية الميكروفون للتسميع الصوتي</string>
     <string name="hifdh_summary_title">ملخص جلسة الحفظ</string>
     <string name="hifdh_accuracy_label">نسبة الإتقان: %1$d%%</string>
@@ -139,4 +139,29 @@
     <string name="hifdh_missed_words">الكلمات المتروكة أو المخطوء فيها (%1$d):</string>
     <string name="hifdh_all_correct">ما شاء الله! أتممت المقطع بدون أخطاء.</string>
     <string name="hifdh_close">إغلاق</string>
+    <string name="nav_tab_mushaf">المصحف</string>
+    <string name="nav_tab_hifdh">الحفظ</string>
+    <string name="mushaf_listen_page">استماع للصفحة</string>
+    <string name="mushaf_reading_hint">اضغط مطولاً على أي آية للاستماع أو الحفظ</string>
+    <string name="welcome_guide_title">مرحباً بك في مصحف ورش (الوضع المحلي)</string>
+    <string name="welcome_guide_step1">١. المصحف: للقراءة أو الاستماع للتلاوة</string>
+    <string name="welcome_guide_step2">٢. الحفظ: اختر النطاق (السورة أو الصفحة) ثم ابدأ التسميع</string>
+    <string name="welcome_guide_ok">فهمت</string>
+    <string name="hifdh_step_one_title">١. اختر النطاق للحفظ</string>
+    <string name="hifdh_step_one_desc">حدّد السورة أو الصفحات التي تريد اختبار حفظك فيها ثم ابدأ التسميع بصوتك</string>
+    <string name="hifdh_change_range">تغيير النطاق</string>
+    <string name="hifdh_listen_short">استماع</string>
+    <string name="hifdh_mic_start_short">ابدأ</string>
+    <string name="hifdh_mic_pause_short">إيقاف</string>
+    <string name="hifdh_mic_resume_short">متابعة</string>
+    <string name="hifdh_hint_short">تلميح</string>
+    <string name="hifdh_finish_short">إنهاء</string>
+    <string name="hifdh_my_rec_short">تسجيلي</string>
+    <string name="privacy_policy_title">سياسة الخصوصية</string>
+    <string name="privacy_policy_intro">يحترم تطبيق مصحف ورش للحفظ خصوصيتك بالكامل. يعمل التطبيق بدون حساب مستخدم، وبدون إعلانات أو أدوات تتبع.</string>
+    <string name="privacy_policy_mic">الميكروفون (RECORD_AUDIO): يُستخدم فقط أثناء جلسات التسميع (اختبار الحفظ)، وتتم معالجة الصوت محلياً بالكامل على جهازك عبر نموذج Whisper المدمج دون إرسال أي تسجيل صوتي إلى خوادم خارجية.</string>
+    <string name="privacy_policy_storage">التخزين المحلي: تُحفظ العلامات المرجعية وتفضيلات المظهر وسجل جلسات الحفظ وآخر تسجيل مؤقت على جهازك فقط.</string>
+    <string name="privacy_policy_internet">الاتصال بالإنترنت (INTERNET): يُستخدم فقط لبث تلاوات القرآن الكريم برواية ورش عن نافع من خوادم الصوتيات العامة (mp3quran.net و everyayah.com).</string>
+    <string name="privacy_policy_sharing">عدم جمع البيانات: لا يجمع التطبيق أي بيانات شخصية ولا يشارك أي معلومات مع أطراف ثالثة.</string>
+    <string name="privacy_policy_summary_en_fr">Privacy Policy (EN/FR): Quran Warsh Hifdh (com.warshhifdh.app) collects no personal data, includes no ads or trackers, processes microphone audio 100% locally on-device, and uses Internet solely to stream Warsh recitations.</string>
 </resources>

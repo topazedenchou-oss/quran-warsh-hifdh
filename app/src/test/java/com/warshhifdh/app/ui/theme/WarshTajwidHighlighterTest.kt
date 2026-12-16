@@ -48,4 +48,26 @@ class WarshTajwidHighlighterTest {
         assertEquals(sample, annotated.text)
         assertTrue(annotated.spanStyles.isEmpty())
     }
+
+    @Test
+    fun colorizeSupportsLightSepiaAndDarkThemes() {
+        val sample = "اَ۬لضَّآلِّينَۖ بِالْكٰ۪فِرِينَ يَخْلُقْ بِهِۦ اَلِيمُۢ"
+        val themeDefaults = listOf(
+            Color(0xFF1A1A1A) to false, // Light (نهاري)
+            Color(0xFF2B2118) to false, // Sepia (ورقي)
+            Color(0xFFEAEAEA) to true   // Dark (ليلي)
+        )
+        themeDefaults.forEach { (defaultColor, isDark) ->
+            val palette = TajwidPalette.forTheme(defaultColor, isDark)
+            assertEquals(defaultColor, palette.defaultColor)
+            val annotated = WarshTajwidHighlighter.colorize(
+                text = sample,
+                defaultColor = defaultColor,
+                isDark = isDark,
+                enabled = true
+            )
+            assertEquals(sample, annotated.text)
+            assertTrue(annotated.spanStyles.isNotEmpty())
+        }
+    }
 }

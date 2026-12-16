@@ -8,28 +8,36 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
-val localProps = Properties().apply {
-    val f = rootProject.file("local.properties")
-    if (f.exists()) f.inputStream().use { load(it) }
+// [LLM API COMMENTED - LOCAL ONLY]
+// val localProps = Properties().apply {
+//     val f = rootProject.file("local.properties")
+//     if (f.exists()) f.inputStream().use { load(it) }
+// }
+// val defaultGeminiApiKey = (localProps.getProperty("GEMINI_API_KEY") ?: "")
+//     .replace("\\", "\\\\")
+//     .replace("\"", "\\\"")
+// val defaultOpenRouterApiKey = (localProps.getProperty("OPENROUTER_API_KEY") ?: "")
+//     .replace("\\", "\\\\")
+//     .replace("\"", "\\\"")
+val defaultGeminiApiKey = ""
+val defaultOpenRouterApiKey = ""
+
+val keystorePropsFile = rootProject.file("keystore.properties")
+val keystoreProps = Properties().apply {
+    if (keystorePropsFile.exists()) keystorePropsFile.inputStream().use { load(it) }
 }
-val defaultGeminiApiKey = (localProps.getProperty("GEMINI_API_KEY") ?: "")
-    .replace("\\", "\\\\")
-    .replace("\"", "\\\"")
-val defaultOpenRouterApiKey = (localProps.getProperty("OPENROUTER_API_KEY") ?: "")
-    .replace("\\", "\\\\")
-    .replace("\"", "\\\"")
 
 android {
     namespace = "com.warshhifdh.app"
-    compileSdk = 34
-    ndkVersion = "26.3.11579264"
+    compileSdk = 36
+    ndkVersion = "28.2.13676358"
 
     defaultConfig {
         applicationId = "com.warshhifdh.app"
         minSdk = 24
-        targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
+        targetSdk = 36
+        versionCode = 3
+        versionName = "1.0.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -54,11 +62,27 @@ android {
         }
     }
 
+    signingConfigs {
+        if (keystorePropsFile.exists() &&
+            !keystoreProps.getProperty("storeFile").isNullOrBlank()
+        ) {
+            create("release") {
+                storeFile = file(keystoreProps.getProperty("storeFile"))
+                storePassword = keystoreProps.getProperty("storePassword")
+                keyAlias = keystoreProps.getProperty("keyAlias")
+                keyPassword = keystoreProps.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+            ndk {
+                debugSymbolLevel = "SYMBOL_TABLE"
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -87,6 +111,9 @@ android {
     }
 
     packaging {
+        jniLibs {
+            useLegacyPackaging = false
+        }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }

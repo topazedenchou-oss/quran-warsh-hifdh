@@ -156,6 +156,9 @@ class GeminiSpeechClient @Inject constructor() {
         apiKey: String,
         contextPrompt: String = ""
     ): String = withContext(Dispatchers.IO) {
+        // [LLM API COMMENTED - LOCAL ONLY]
+        return@withContext ""
+        /*
         if (samples.isEmpty() || apiKey.isBlank()) return@withContext ""
         val wavBytes = pcmFloatToWavBytes(samples)
         val audioB64 = encodeBase64(wavBytes)
@@ -182,6 +185,7 @@ class GeminiSpeechClient @Inject constructor() {
             }
         }
         ""
+        */
     }
 
     suspend fun analyzeFullRecitation(
@@ -190,6 +194,9 @@ class GeminiSpeechClient @Inject constructor() {
         precisionPct: Int,
         apiKey: String
     ): GeminiCallResult<GeminiRecitationAnalysis> = withContext(Dispatchers.IO) {
+        // [LLM API COMMENTED - LOCAL ONLY]
+        return@withContext GeminiCallResult.Failure("الوضع المحلي فقط مفعّل (تم تعطيل Gemini API)")
+        /*
         if (apiKey.isBlank()) {
             return@withContext GeminiCallResult.Failure("مفتاح Gemini API غير موجود")
         }
@@ -230,6 +237,7 @@ class GeminiSpeechClient @Inject constructor() {
             }
         }
         GeminiCallResult.Failure(lastError)
+        */
     }
 
     private fun buildAudioGeneratePayload(

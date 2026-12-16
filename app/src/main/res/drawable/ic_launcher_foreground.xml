@@ -1,0 +1,38 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- 3 Acoustic Sound Waves above the Mushaf (no stars, no square-in-triangle) -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M34,37 C43,27 65,27 74,37"
+        android:strokeColor="#FAF6EC"
+        android:strokeLineCap="round"
+        android:strokeWidth="3.6" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M40,44 C47,37 61,37 68,44"
+        android:strokeColor="#FAF6EC"
+        android:strokeLineCap="round"
+        android:strokeWidth="3.4" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M46,51 C50,47 58,47 62,51"
+        android:strokeColor="#FAF6EC"
+        android:strokeLineCap="round"
+        android:strokeWidth="3.2" />
+
+    <!-- Open Mushaf Pages (cream/ivory) -->
+    <path
+        android:fillColor="#FAF6EC"
+        android:pathData="M29,51 C36,53 45,56 53,61 L53,71 C45,67 36,65 26,64 Z" />
+    <path
+        android:fillColor="#FAF6EC"
+        android:pathData="M79,51 C72,53 63,56 55,61 L55,71 C63,67 72,65 82,64 Z" />
+
+    <!-- Golden Rahle (Crossed Book Stand) -->
+    <path
+        android:fillColor="#C99E32"
+        android:pathData="M21,54 L26,52 L24,67 C34,68 45,70 54,75 C63,70 74,68 84,67 L82,52 L87,54 L88,69 C77,70 67,73 58,78 L75,88 L67,88 L54,80 L41,88 L33,88 L50,78 C41,73 31,70 20,69 Z" />
+</vector>

@@ -20,13 +20,20 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.PlayCircleOutline
-import androidx.compose.material3.CenterAlignedTopAppBar
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.warshhifdh.app.ui.components.AppSectionTab
+import com.warshhifdh.app.ui.components.UnifiedTopBar
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -49,6 +56,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -74,6 +82,11 @@ import kotlinx.coroutines.launch
 @Composable
 fun MushafScreen(
     viewModel: MushafViewModel,
+    pendingJumpPage: Int? = null,
+    onJumpPageConsumed: () -> Unit = {},
+    onOpenIndex: () -> Unit,
+    onOpenTajwidLegend: () -> Unit,
+    onOpenPrivacyPolicy: () -> Unit = {},
     onOpenHifdh: (Int) -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -84,9 +97,7 @@ fun MushafScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
-    var showIndexSheet by remember { mutableStateOf(false) }
-    var showThemeMenu by remember { mutableStateOf(false) }
-    var showTajwidLegend by remember { mutableStateOf(false) }
+    var showWelcomeGuide by rememberSaveable { mutableStateOf(true) }
     var selectedAyahForMenu by remember { mutableStateOf<AyahEntity?>(null) }
 
     if (!uiState.isReady) {
@@ -101,6 +112,13 @@ fun MushafScreen(
         pageCount = { 604 }
     )
 
+    LaunchedEffect(pendingJumpPage) {
+        if (pendingJumpPage != null) {
+            pagerState.scrollToPage((pendingJumpPage - 1).coerceIn(0, 603))
+            onJumpPageConsumed()
+        }
+    }
+
     LaunchedEffect(pagerState.settledPage) {
         val page = pagerState.settledPage + 1
         viewModel.onPageChanged(page)
@@ -110,79 +128,59 @@ fun MushafScreen(
 
     Scaffold(
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        containerColor = MaterialTheme.colorScheme.background,
+        contentColor = MaterialTheme.colorScheme.onBackground,
         topBar = {
-            CenterAlignedTopAppBar(
-                navigationIcon = {
-                    IconButton(onClick = { showIndexSheet = true }) {
-                        Icon(
-                            imageVector = Icons.Default.Menu,
-                            contentDescription = stringResource(R.string.index_title)
-                        )
-                    }
-                },
-                title = {
-                    Text(
-                        text = stringResource(R.string.page_label, uiState.currentPage),
-                        fontWeight = FontWeight.Bold
-                    )
-                },
-                actions = {
-                    IconButton(onClick = { onOpenHifdh(uiState.currentPage) }) {
-                        Icon(
-                            imageVector = Icons.Default.Mic,
-                            contentDescription = stringResource(R.string.action_test_hifdh)
-                        )
-                    }
-                    IconButton(onClick = { viewModel.playFromPage(uiState.currentPage) }) {
-                        Icon(
-                            imageVector = Icons.Default.PlayCircleOutline,
-                            contentDescription = stringResource(R.string.action_listen)
-                        )
-                    }
-                    Box {
-                        IconButton(onClick = { showThemeMenu = true }) {
-                            Icon(
-                                imageVector = Icons.Default.Palette,
-                                contentDescription = stringResource(R.string.theme_title)
-                            )
+            Column(modifier = Modifier.fillMaxWidth()) {
+                UnifiedTopBar(
+                    activeTab = AppSectionTab.MUSHAF,
+                    onSelectTab = { tab ->
+                        if (tab == AppSectionTab.HIFDH) {
+                            onOpenHifdh(uiState.currentPage)
                         }
-                        DropdownMenu(
-                            expanded = showThemeMenu,
-                            onDismissRequest = { showThemeMenu = false }
+                    },
+                    onOpenIndex = onOpenIndex,
+                    onSelectTheme = viewModel::setThemeMode,
+                    onOpenTajwidLegend = onOpenTajwidLegend,
+                    onOpenPrivacyPolicy = onOpenPrivacyPolicy
+                )
+                // Barre claire "قراءة أو استماع" accessible à tous les âges
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(R.string.page_label, uiState.currentPage) + " / ٦٠٤",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        FilledTonalButton(
+                            onClick = { viewModel.playFromPage(uiState.currentPage) },
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                            modifier = Modifier.height(34.dp)
                         ) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.theme_light)) },
-                                onClick = {
-                                    viewModel.setThemeMode(MushafThemeMode.LIGHT)
-                                    showThemeMenu = false
-                                }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.VolumeUp,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
                             )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.theme_sepia)) },
-                                onClick = {
-                                    viewModel.setThemeMode(MushafThemeMode.SEPIA)
-                                    showThemeMenu = false
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.theme_oled)) },
-                                onClick = {
-                                    viewModel.setThemeMode(MushafThemeMode.OLED_DARK)
-                                    showThemeMenu = false
-                                }
-                            )
-                            HorizontalDivider()
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.tajwid_legend_title)) },
-                                onClick = {
-                                    showThemeMenu = false
-                                    showTajwidLegend = true
-                                }
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.mushaf_listen_page),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold
                             )
                         }
                     }
                 }
-            )
+            }
         },
         bottomBar = {
             if (audioState.hasMedia) {
@@ -197,50 +195,86 @@ fun MushafScreen(
                     onCycleRepeat = viewModel::cycleRepeatPerAyah,
                     onSetLoopStart = viewModel::setLoopStart,
                     onSetLoopEnd = viewModel::setLoopEnd,
-                    onClearLoop = viewModel::clearLoop
+                    onClearLoop = viewModel::clearLoop,
+                    applyNavigationBarPadding = true
                 )
             }
         }
     ) { innerPadding ->
-        HorizontalPager(
-            state = pagerState,
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-        ) { pageIndex ->
-            val pageNumber = pageIndex + 1
-            LaunchedEffect(pageNumber) {
-                viewModel.loadPage(pageNumber)
+        ) {
+            if (showWelcomeGuide) {
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.welcome_guide_step1),
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            Text(
+                                text = stringResource(R.string.welcome_guide_step2),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+                        TextButton(onClick = { showWelcomeGuide = false }) {
+                            Text(
+                                text = stringResource(R.string.welcome_guide_ok),
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
             }
-            val content = pageCache[pageNumber]
-            MushafPageView(
-                pageNumber = pageNumber,
-                content = content,
-                warshFont = warshFont,
-                tajwidColorsEnabled = uiState.tajwidColorsEnabled,
-                isDarkTheme = uiState.themeMode == MushafThemeMode.OLED_DARK,
-                bookmarkedAyahIds = uiState.bookmarkedAyahIds,
-                activeAyahId = audioState.activeAyahId,
-                onLongPressAyah = { ayah -> selectedAyahForMenu = ayah },
-                onQuickJumpPage = { target ->
-                    scope.launch { pagerState.animateScrollToPage((target - 1).coerceIn(0, 603)) }
-                }
-            )
-        }
-    }
 
-    if (showIndexSheet) {
-        IndexBottomSheet(
-            surahs = uiState.surahs,
-            hizbThumnList = uiState.hizbThumnList,
-            bookmarks = uiState.bookmarks,
-            onSelectPage = { targetPage ->
-                scope.launch {
-                    pagerState.scrollToPage((targetPage - 1).coerceIn(0, 603))
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+            ) { pageIndex ->
+                val pageNumber = pageIndex + 1
+                LaunchedEffect(pageNumber) {
+                    viewModel.loadPage(pageNumber)
                 }
-            },
-            onDismiss = { showIndexSheet = false }
-        )
+                val content = pageCache[pageNumber]
+                MushafPageView(
+                    pageNumber = pageNumber,
+                    content = content,
+                    warshFont = warshFont,
+                    tajwidColorsEnabled = uiState.tajwidColorsEnabled,
+                    isDarkTheme = uiState.themeMode == MushafThemeMode.OLED_DARK,
+                    bookmarkedAyahIds = uiState.bookmarkedAyahIds,
+                    activeAyahId = audioState.activeAyahId,
+                    onLongPressAyah = { ayah -> selectedAyahForMenu = ayah },
+                    onQuickJumpPage = { target ->
+                        scope.launch { pagerState.animateScrollToPage((target - 1).coerceIn(0, 603)) }
+                    }
+                )
+            }
+        }
     }
 
     selectedAyahForMenu?.let { ayah ->
@@ -257,15 +291,6 @@ fun MushafScreen(
                 onOpenHifdh(uiState.currentPage)
             },
             onDismiss = { selectedAyahForMenu = null }
-        )
-    }
-
-    if (showTajwidLegend) {
-        TajwidLegendDialog(
-            enabled = uiState.tajwidColorsEnabled,
-            isDark = uiState.themeMode == MushafThemeMode.OLED_DARK,
-            onToggleEnabled = viewModel::setTajwidColorsEnabled,
-            onDismiss = { showTajwidLegend = false }
         )
     }
 }
@@ -389,9 +414,13 @@ private fun MushafPageView(
                             enabled = tajwidColorsEnabled
                         )
                     }
-                    val fullSegmentAnnotated = androidx.compose.ui.text.buildAnnotatedString {
-                        append(styledWords)
-                        append(ayahSuffix)
+                    val fullSegmentAnnotated = remember(styledWords, ayahSuffix, defaultTextColor) {
+                        androidx.compose.ui.text.buildAnnotatedString {
+                            append(styledWords)
+                            pushStyle(SpanStyle(color = defaultTextColor))
+                            append(ayahSuffix)
+                            pop()
+                        }
                     }
 
                     Text(
@@ -399,6 +428,7 @@ private fun MushafPageView(
                         fontFamily = warshFont,
                         fontSize = 23.sp,
                         lineHeight = 40.sp,
+                        color = defaultTextColor,
                         modifier = Modifier
                             .clip(RoundedCornerShape(6.dp))
                             .then(

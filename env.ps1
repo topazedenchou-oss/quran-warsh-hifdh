@@ -10,7 +10,7 @@ $PathsToAdd = @(
     (Join-Path $env:JAVA_HOME "bin"),
     (Join-Path $env:ANDROID_HOME "cmdline-tools\latest\bin"),
     (Join-Path $env:ANDROID_HOME "platform-tools"),
-    (Join-Path $env:ANDROID_HOME "build-tools\34.0.0")
+    (Join-Path $env:ANDROID_HOME "build-tools\36.0.0")
 )
 
 $env:PATH = ($PathsToAdd -join ";") + ";" + $env:PATH

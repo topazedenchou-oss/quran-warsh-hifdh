@@ -29,3 +29,6 @@ target_link_libraries(whisper_jni
     ${log-lib}
     ${android-lib}
 )
+
+# Alignement 16 Ko obligatoire pour Google Play (Android 15+ / targetSdk 35+)
+target_link_options(whisper_jni PRIVATE "-Wl,-z,max-page-size=16384")

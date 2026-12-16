@@ -108,6 +108,9 @@ class OpenRouterSpeechClient @Inject constructor() {
         apiKey: String,
         contextPrompt: String = ""
     ): OpenRouterChunkResult = withContext(Dispatchers.IO) {
+        // [LLM API COMMENTED - LOCAL ONLY]
+        return@withContext OpenRouterChunkResult("")
+        /*
         if (samples.isEmpty() || apiKey.isBlank()) {
             return@withContext OpenRouterChunkResult("")
         }
@@ -133,6 +136,7 @@ class OpenRouterSpeechClient @Inject constructor() {
             }
         }
         OpenRouterChunkResult("")
+        */
     }
 
     suspend fun analyzeFullRecitation(
@@ -141,6 +145,9 @@ class OpenRouterSpeechClient @Inject constructor() {
         precisionPct: Int,
         apiKey: String
     ): OpenRouterAnalysisResult = withContext(Dispatchers.IO) {
+        // [LLM API COMMENTED - LOCAL ONLY]
+        return@withContext OpenRouterAnalysisResult.Failure("الوضع المحلي فقط مفعّل (تم تعطيل OpenRouter API)")
+        /*
         if (apiKey.isBlank()) {
             return@withContext OpenRouterAnalysisResult.Failure("مفتاح OpenRouter غير موجود")
         }
@@ -175,6 +182,7 @@ class OpenRouterSpeechClient @Inject constructor() {
             }
         }
         OpenRouterAnalysisResult.Failure(lastError)
+        */
     }
 
     suspend fun evaluateTranscriptFeedback(
@@ -184,6 +192,9 @@ class OpenRouterSpeechClient @Inject constructor() {
         missedWords: List<HifdhWordItem>,
         apiKey: String
     ): String = withContext(Dispatchers.IO) {
+        // [LLM API COMMENTED - LOCAL ONLY]
+        return@withContext ""
+        /*
         if (transcript.isBlank() || apiKey.isBlank() || lastEvaluatedIndex < 0) return@withContext ""
         val snippet = expectedWords.take((lastEvaluatedIndex + 1).coerceAtMost(120))
             .joinToString(" ") { it.textWarsh }
@@ -207,6 +218,7 @@ class OpenRouterSpeechClient @Inject constructor() {
             }
         }
         ""
+        */
     }
 
     private data class HttpCallOutcome(

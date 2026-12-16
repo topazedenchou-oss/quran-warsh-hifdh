@@ -24,7 +24,7 @@ jobs:
         run: |
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           yes | "$SDKMANAGER" --licenses > /dev/null || true
-          "$SDKMANAGER" "platforms;android-34" "build-tools;34.0.0" "ndk;26.3.11579264" "cmake;3.22.1"
+          "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
 
       - name: Set up Gradle cache
         uses: gradle/actions/setup-gradle@v4
@@ -32,14 +32,14 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x gradlew
 
-      - name: Run unit tests and build release APK
-        run: ./gradlew testDebugUnitTest assembleRelease --no-daemon
+      - name: Run unit tests and build release APK & AAB
+        run: ./gradlew testDebugUnitTest assembleRelease bundleRelease --no-daemon
 
       - name: Copy and verify signed APK
         run: |
           cp app/build/outputs/apk/release/app-release.apk QuranWarshHifdh.apk
-          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose QuranWarshHifdh.apk
-          ls -lh QuranWarshHifdh.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose QuranWarshHifdh.apk
+          ls -lh QuranWarshHifdh.apk app/build/outputs/bundle/release/app-release.aab
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4

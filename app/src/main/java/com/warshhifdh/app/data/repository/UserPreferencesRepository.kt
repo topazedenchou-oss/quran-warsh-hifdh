@@ -58,24 +58,29 @@ class UserPreferencesRepository @Inject constructor(
         prefs[Keys.BOOKMARKED_AYAHS]?.mapNotNull { it.toIntOrNull() }?.toSet() ?: emptySet()
     }
 
-    val recognitionEngineMode: Flow<RecognitionEngineMode> = context.dataStore.data.map { prefs ->
-        val raw = prefs[Keys.RECOGNITION_ENGINE_MODE] ?: RecognitionEngineMode.OFFLINE_WHISPER.name
-        runCatching { RecognitionEngineMode.valueOf(raw) }
-            .getOrDefault(RecognitionEngineMode.OFFLINE_WHISPER)
+    // [LLM API COMMENTED - LOCAL ONLY] Toujours forcer le mode local Whisper
+    val recognitionEngineMode: Flow<RecognitionEngineMode> = context.dataStore.data.map { _ ->
+        RecognitionEngineMode.OFFLINE_WHISPER
+        // val raw = prefs[Keys.RECOGNITION_ENGINE_MODE] ?: RecognitionEngineMode.OFFLINE_WHISPER.name
+        // runCatching { RecognitionEngineMode.valueOf(raw) }
+        //     .getOrDefault(RecognitionEngineMode.OFFLINE_WHISPER)
     }
 
-    val effectiveGeminiApiKey: Flow<String> = context.dataStore.data.map { prefs ->
-        val custom = prefs[Keys.CUSTOM_GEMINI_API_KEY]?.trim().orEmpty()
-        custom.ifBlank { BuildConfig.DEFAULT_GEMINI_API_KEY.trim() }
+    val effectiveGeminiApiKey: Flow<String> = context.dataStore.data.map { _ ->
+        ""
+        // val custom = prefs[Keys.CUSTOM_GEMINI_API_KEY]?.trim().orEmpty()
+        // custom.ifBlank { BuildConfig.DEFAULT_GEMINI_API_KEY.trim() }
     }
 
-    val effectiveOpenRouterApiKey: Flow<String> = context.dataStore.data.map { prefs ->
-        val custom = prefs[Keys.CUSTOM_OPENROUTER_API_KEY]?.trim().orEmpty()
-        custom.ifBlank { BuildConfig.DEFAULT_OPENROUTER_API_KEY.trim() }
+    val effectiveOpenRouterApiKey: Flow<String> = context.dataStore.data.map { _ ->
+        ""
+        // val custom = prefs[Keys.CUSTOM_OPENROUTER_API_KEY]?.trim().orEmpty()
+        // custom.ifBlank { BuildConfig.DEFAULT_OPENROUTER_API_KEY.trim() }
     }
 
-    val openRouterPaidAudioEnabled: Flow<Boolean> = context.dataStore.data.map { prefs ->
-        prefs[Keys.OPENROUTER_PAID_AUDIO_ENABLED] ?: false
+    val openRouterPaidAudioEnabled: Flow<Boolean> = context.dataStore.data.map { _ ->
+        false
+        // prefs[Keys.OPENROUTER_PAID_AUDIO_ENABLED] ?: false
     }
 
     val tajwidColorsEnabled: Flow<Boolean> = context.dataStore.data.map { prefs ->
@@ -95,8 +100,10 @@ class UserPreferencesRepository @Inject constructor(
     }
 
     suspend fun setRecognitionEngineMode(mode: RecognitionEngineMode) {
+        // [LLM API COMMENTED - LOCAL ONLY]
         context.dataStore.edit { prefs ->
-            prefs[Keys.RECOGNITION_ENGINE_MODE] = mode.name
+            prefs[Keys.RECOGNITION_ENGINE_MODE] = RecognitionEngineMode.OFFLINE_WHISPER.name
+            // prefs[Keys.RECOGNITION_ENGINE_MODE] = mode.name
         }
     }
 

@@ -179,6 +179,44 @@ button {
   flex-wrap: wrap;
 }
 
+.brand-logo {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  flex-shrink: 0;
+  object-fit: cover;
+}
+
+.welcome-guide-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+  font-size: 0.86rem;
+  line-height: 1.55;
+}
+
+.welcome-guide-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+}
+
+.reading-action-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 4px 4px;
+}
+
 .brand-pill {
   display: inline-flex;
   align-items: center;
@@ -417,6 +455,17 @@ button {
   box-shadow: var(--shadow-sm);
 }
 
+.hifdh-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 8px 10px;
+}
+
 .hifdh-row {
   display: flex;
   flex-wrap: wrap;
@@ -455,18 +504,18 @@ button {
 
 .record-btn {
   flex: 1;
-  min-width: 170px;
-  min-height: 44px;
-  padding: 10px 16px;
+  min-width: 150px;
+  min-height: 38px;
+  padding: 7px 14px;
   border-radius: 999px;
   background: var(--primary);
   color: var(--on-primary);
   font-weight: 700;
-  font-size: 0.95rem;
+  font-size: 0.9rem;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 6px;
   box-shadow: var(--shadow-sm);
 }
 

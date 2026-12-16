@@ -23,6 +23,7 @@ function warsh_web_config(): array
         'openrouter_api_key' => '',
     ];
 
+    /* [LLM API COMMENTED - LOCAL ONLY]
     $localFile = warsh_web_root() . DIRECTORY_SEPARATOR . 'config.local.php';
     if (is_file($localFile)) {
         $loaded = require $localFile;
@@ -61,6 +62,7 @@ function warsh_web_config(): array
     if ($cfg['openrouter_api_key'] === '') {
         $cfg['openrouter_api_key'] = (string)(getenv('OPENROUTER_API_KEY') ?: '');
     }
+    */
 
     $cached = $cfg;
     return $cached;

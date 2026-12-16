@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Pause
@@ -50,6 +51,7 @@ fun AudioPlayerBar(
     onSetLoopStart: () -> Unit,
     onSetLoopEnd: () -> Unit,
     onClearLoop: () -> Unit,
+    applyNavigationBarPadding: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     var showReciterMenu by remember { mutableStateOf(false) }
@@ -65,6 +67,7 @@ fun AudioPlayerBar(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .then(if (applyNavigationBarPadding) Modifier.navigationBarsPadding() else Modifier)
                 .padding(horizontal = 12.dp, vertical = 8.dp)
         ) {
             Row(

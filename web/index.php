@@ -13,7 +13,7 @@ header('Content-Type: text/html; charset=utf-8');
   <meta name="apple-mobile-web-app-title" content="حفظ ورش">
   <title>مصحف ورش للحفظ الذكي</title>
   <link rel="icon" type="image/svg+xml" href="./assets/icon.svg">
-  <link rel="apple-touch-icon" href="./assets/icon.svg">
+  <link rel="apple-touch-icon" href="./assets/logo.png">
   <link rel="manifest" href="./manifest.webmanifest">
   <style>
     @font-face {
@@ -22,20 +22,18 @@ header('Content-Type: text/html; charset=utf-8');
       font-display: swap;
     }
   </style>
-  <link rel="stylesheet" href="./assets/css/app.css?v=3">
+  <link rel="stylesheet" href="./assets/css/app.css?v=4">
 </head>
 <body class="theme-sepia">
 
   <!-- Toast Notification -->
   <div id="toast-msg" class="toast-msg hidden" role="status" aria-live="polite"></div>
 
-  <!-- Startup AI Engine Selection Overlay -->
+  <!-- [LLM API COMMENTED - LOCAL ONLY] Startup AI Engine Selection Overlay (Gemini & OpenRouter désactivés)
   <div id="startup-overlay" class="startup-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="startup-title">
     <div class="startup-card">
       <div style="text-align:center;">
-        <svg class="hilal-icon" style="width:42px;height:42px;" viewBox="0 0 24 24" aria-hidden="true">
-          <path fill="currentColor" d="M14.5 2.5a9.5 9.5 0 1 0 7 15.8A7.6 7.6 0 1 1 14.5 2.5Zm1.7 4.2.7 1.5 1.6.2-1.2 1.1.3 1.6-1.4-.8-1.4.8.3-1.6-1.2-1.1 1.6-.2.7-1.5Z"/>
-        </svg>
+        <img src="./assets/icon.svg" alt="شعار مصحف ورش" style="width:44px;height:44px;border-radius:10px;">
       </div>
       <h1 id="startup-title" class="startup-title">مصحف ورش للحفظ الذكي</h1>
       <p class="startup-subtitle">اختر محرك التعرّف على الصوت وتصحيح التلاوة المناسب لك. يمكنك تغيير هذا الخيار في أي وقت من الشريط العلوي.</p>
@@ -47,7 +45,7 @@ header('Content-Type: text/html; charset=utf-8');
 
       <button type="button" class="engine-option-card recommended" data-select-engine="GEMINI_CLOUD">
         <div class="engine-title-row">
-          <span>✨ محرك Gemini السحابي</span>
+          <span>محرك Gemini السحابي</span>
           <span class="badge">الأدق لتلاوة ورش</span>
         </div>
         <span style="font-size:0.84rem;color:var(--muted);">استماع وتحليل صوتي فوري لتلاوتك بدقة عالية عبر Gemini Flash-Lite، يعمل على الآيفون والأندرويد والكمبيوتر.</span>
@@ -89,25 +87,29 @@ header('Content-Type: text/html; charset=utf-8');
       </div>
     </div>
   </div>
+  -->
 
   <!-- App Shell -->
   <div class="app-shell">
     <!-- Top Header -->
     <header class="top-bar">
       <div class="top-bar-group">
+        <img src="./assets/icon.svg" alt="شعار مصحف ورش" class="brand-logo">
         <button type="button" id="btn-open-index" class="icon-btn primary" title="الفهرس">
           <span>📖</span>
           <span>الفهرس</span>
         </button>
+        <!-- [LLM API COMMENTED - LOCAL ONLY]
         <button type="button" id="btn-engine-switch" class="icon-btn" title="تغيير محرك الذكاء الاصطناعي">
           <span>⚙️</span>
           <span id="current-engine-label">Gemini</span>
         </button>
+        -->
       </div>
 
       <div class="mode-switch" role="tablist" aria-label="وضع التطبيق">
-        <button type="button" id="btn-mode-reading" class="active" role="tab" aria-selected="true">المصحف</button>
-        <button type="button" id="btn-mode-hifdh" role="tab" aria-selected="false">الحفظ</button>
+        <button type="button" id="btn-mode-reading" class="active" role="tab" aria-selected="true">📖 المصحف</button>
+        <button type="button" id="btn-mode-hifdh" role="tab" aria-selected="false">🎯 الحفظ</button>
       </div>
 
       <div class="top-bar-group">
@@ -132,8 +134,24 @@ header('Content-Type: text/html; charset=utf-8');
     <!-- Main Workspace -->
     <main class="main-area">
 
+      <!-- All-Ages Friendly Quick Guide -->
+      <div id="welcome-guide-card" class="welcome-guide-card">
+        <div class="welcome-guide-steps">
+          <div><strong>١. المصحف:</strong> اقرأ الصفحة أو اضغط «استماع للصفحة» أو على أي آية.</div>
+          <div><strong>٢. الحفظ:</strong> اختر النطاق (سورة أو صفحة) ثم ابدأ التسميع.</div>
+        </div>
+        <button type="button" id="btn-dismiss-guide" class="icon-btn primary">فهمت</button>
+      </div>
+
       <!-- Reading View -->
       <section id="reading-view">
+        <div class="reading-action-strip">
+          <span style="font-size:0.84rem;color:var(--muted);">اضغط على أي آية للاستماع أو الحفظ</span>
+          <button type="button" id="btn-mushaf-listen" class="icon-btn primary">
+            <span>🔊</span>
+            <span>استماع للصفحة</span>
+          </button>
+        </div>
         <article id="mushaf-card" class="mushaf-card">
           <div id="mushaf-content" class="mushaf-inner-frame">
             <p style="text-align:center;color:var(--muted);">جاري تحميل الصفحة...</p>
@@ -202,12 +220,12 @@ header('Content-Type: text/html; charset=utf-8');
         <!-- Lock Screen when range not confirmed -->
         <div id="hifdh-lock-card" class="mushaf-card hifdh-range-lock-card">
           <div style="font-size:2.4rem;">🎯</div>
-          <h2 style="margin:0;color:var(--primary);">تحديد نطاق الحفظ أولاً</h2>
+          <h2 style="margin:0;color:var(--primary);">١. اختر النطاق للحفظ</h2>
           <p style="margin:0;color:var(--muted);max-width:420px;line-height:1.7;">
-            قبل بدء التسجيل أو تحليل التلاوة، يرجى تحديد السورة أو الصفحات أو عدد الكلمات ودرجة الدقة المطلوبة من نموذج تحديد النطاق.
+            حدّد السورة أو الصفحات التي تريد اختبار حفظك فيها أولاً، ثم ابدأ التسميع بصوتك.
           </p>
           <button type="button" id="btn-lock-open-range" class="icon-btn primary" style="padding:10px 22px;font-size:1rem;">
-            فتح نموذج تحديد النطاق
+            تحديد النطاق (سورة / صفحة)
           </button>
         </div>
 
@@ -250,11 +268,11 @@ header('Content-Type: text/html; charset=utf-8');
   </div>
 
   <!-- Application Scripts -->
-  <script src="./assets/js/warshTajwid.js?v=3"></script>
-  <script src="./assets/js/wordMatcher.js?v=3"></script>
-  <script src="./assets/js/audioPlayer.js?v=3"></script>
-  <script src="./assets/js/voiceRecorder.js?v=3"></script>
-  <script src="./assets/js/app.js?v=3"></script>
+  <script src="./assets/js/warshTajwid.js?v=4"></script>
+  <script src="./assets/js/wordMatcher.js?v=4"></script>
+  <script src="./assets/js/audioPlayer.js?v=4"></script>
+  <script src="./assets/js/voiceRecorder.js?v=4"></script>
+  <script src="./assets/js/app.js?v=4"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {

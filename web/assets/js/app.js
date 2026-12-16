@@ -11,14 +11,17 @@
     tajwidEnabled: 'warsh_web_v1_tajwid',
     precisionPct: 'warsh_web_v1_precision_pct',
     bookmarks: 'warsh_web_v1_bookmarks',
-    customGeminiKey: 'warsh_web_v1_custom_gemini_key',
-    customOpenRouterKey: 'warsh_web_v1_custom_openrouter_key',
+    hideGuide: 'warsh_web_v1_hide_guide',
+    // [LLM API COMMENTED - LOCAL ONLY]
+    // customGeminiKey: 'warsh_web_v1_custom_gemini_key',
+    // customOpenRouterKey: 'warsh_web_v1_custom_openrouter_key',
     recentSessions: 'warsh_web_v1_sessions',
   };
 
   const ENGINE_LABELS = {
-    GEMINI_CLOUD: 'Gemini ✨',
-    OPENROUTER_FREE: 'OpenRouter مجاني 🌐',
+    // [LLM API COMMENTED - LOCAL ONLY]
+    // GEMINI_CLOUD: 'Gemini',
+    // OPENROUTER_FREE: 'OpenRouter مجاني 🌐',
     LOCAL_BROWSER: 'محلي 🎙️',
   };
 
@@ -33,13 +36,14 @@
     appMode: 'READING', // 'READING' | 'HIFDH'
     theme: loadStorage(STORAGE_KEYS.theme, 'sepia'),
     currentPage: clampPage(parseInt(loadStorage(STORAGE_KEYS.lastPage, '1'), 10) || 1),
-    engineMode: loadStorage(STORAGE_KEYS.engineMode, ''),
+    engineMode: 'LOCAL_BROWSER', // [LLM API COMMENTED - LOCAL ONLY]
     tajwidEnabled: loadStorage(STORAGE_KEYS.tajwidEnabled, 'true') !== 'false',
     precisionPct: parseInt(loadStorage(STORAGE_KEYS.precisionPct, '60'), 10) || 60,
     bookmarks: loadJsonStorage(STORAGE_KEYS.bookmarks, []),
     recentSessions: loadJsonStorage(STORAGE_KEYS.recentSessions, []),
-    customGeminiKey: loadStorage(STORAGE_KEYS.customGeminiKey, ''),
-    customOpenRouterKey: loadStorage(STORAGE_KEYS.customOpenRouterKey, ''),
+    // [LLM API COMMENTED - LOCAL ONLY]
+    customGeminiKey: '',
+    customOpenRouterKey: '',
     serverStatus: { hasGeminiKey: false, hasOpenRouterKey: false },
 
     indexData: null, // { surahs, hizbThumn }
@@ -146,8 +150,9 @@
 
   function apiHeaders(extra = {}) {
     const headers = Object.assign({}, extra);
-    if (state.customGeminiKey) headers['X-Custom-Gemini-Key'] = state.customGeminiKey;
-    if (state.customOpenRouterKey) headers['X-Custom-OpenRouter-Key'] = state.customOpenRouterKey;
+    // [LLM API COMMENTED - LOCAL ONLY]
+    // if (state.customGeminiKey) headers['X-Custom-Gemini-Key'] = state.customGeminiKey;
+    // if (state.customOpenRouterKey) headers['X-Custom-OpenRouter-Key'] = state.customOpenRouterKey;
     return headers;
   }
 
@@ -214,11 +219,17 @@
   }
 
   function updateEngineButton() {
-    const label = ENGINE_LABELS[state.engineMode] || 'اختر المحرك';
-    document.getElementById('current-engine-label').textContent = label;
+    // [LLM API COMMENTED - LOCAL ONLY]
+    const el = document.getElementById('current-engine-label');
+    if (el) {
+      el.textContent = ENGINE_LABELS[state.engineMode] || 'محلي 🎙️';
+    }
   }
 
   async function refreshServerStatus() {
+    // [LLM API COMMENTED - LOCAL ONLY]
+    state.serverStatus = { hasGeminiKey: false, hasOpenRouterKey: false };
+    /*
     try {
       const data = await apiGet('./api/speech.php?action=status');
       state.serverStatus = {
@@ -235,23 +246,26 @@
       const badgeEl = document.getElementById('server-key-badges');
       if (badgeEl) badgeEl.textContent = 'غير متاح';
     }
+    */
   }
 
   function showStartupOverlay(allowDismiss = false) {
+    // [LLM API COMMENTED - LOCAL ONLY]
+    /*
     const overlay = document.getElementById('startup-overlay');
     document.getElementById('input-custom-gemini').value = state.customGeminiKey;
     document.getElementById('input-custom-openrouter').value = state.customOpenRouterKey;
     document.getElementById('startup-dismiss-wrap').classList.toggle('hidden', !allowDismiss);
     overlay.classList.remove('hidden');
     refreshServerStatus();
+    */
   }
 
   function selectEngineMode(mode) {
-    state.engineMode = mode;
-    saveStorage(STORAGE_KEYS.engineMode, mode);
+    // [LLM API COMMENTED - LOCAL ONLY]
+    state.engineMode = 'LOCAL_BROWSER';
+    saveStorage(STORAGE_KEYS.engineMode, 'LOCAL_BROWSER');
     updateEngineButton();
-    document.getElementById('startup-overlay').classList.add('hidden');
-    showToast(`تم تفعيل: ${ENGINE_LABELS[mode] || mode}`);
   }
 
   /* ------------------------------------------------------------------------
@@ -1310,14 +1324,11 @@
       state.hifdh.errorWordAudioWindows = {};
     }
 
-    const useBrowserSR = state.engineMode !== 'GEMINI_CLOUD';
-    const hasGeminiBackup = Boolean(state.serverStatus.hasGeminiKey || state.customGeminiKey);
-    if (useBrowserSR && !window.WarshVoiceRecorder.isSpeechRecognitionSupported()) {
-      if (hasGeminiBackup) {
-        state.hifdh.liveFallbackActive = true;
-      } else {
-        showToast('التعرف الفوري غير متاح في هذا المتصفح — سيتم تحليل الصوت المسجّل عند الإنهاء.');
-      }
+    // [LLM API COMMENTED - LOCAL ONLY] Toujours utiliser la reconnaissance locale du navigateur
+    const useBrowserSR = true;
+    const hasGeminiBackup = false;
+    if (!window.WarshVoiceRecorder.isSpeechRecognitionSupported()) {
+      showToast('التعرف الفوري غير متاح في هذا المتصفح — يمكنك التسجيل والاستماع لتسجيلك يدوياً.');
     }
 
     try {
@@ -1371,6 +1382,8 @@
           }
         },
         onSpeechChunk: (chunk) => {
+          // [LLM API COMMENTED - LOCAL ONLY] Désactivé : pas d'envoi audio vers Gemini API
+          /*
           const shouldStreamGemini =
             state.engineMode === 'GEMINI_CLOUD' ||
             state.hifdh.liveFallbackActive ||
@@ -1413,6 +1426,7 @@
                 `${arDigits(state.hifdh.chunkCount)} مقطع (${arDigits(state.hifdh.chunkErrorCount)} تعثر)`;
             }
           });
+          */
         },
       });
 
@@ -1566,10 +1580,11 @@
         state.hifdh.lastWavUrl = fullWav.wavUrl;
       }
 
-      const canUploadFullWav = Boolean(fullWav && fullWav.wavBase64 && fullWav.wavBase64.length <= 7_000_000);
+      const canUploadFullWav = false; // [LLM API COMMENTED - LOCAL ONLY]
       let aiFeedback = '';
       let usedModel = '';
 
+      /* [LLM API COMMENTED - LOCAL ONLY]
       if (state.engineMode === 'GEMINI_CLOUD' && canUploadFullWav) {
         try {
           const payloadWords = state.hifdh.words.map((w) => ({ textWarsh: w.textWarsh }));
@@ -1592,7 +1607,6 @@
           const errMap = analysis.errorsByIndex || {};
           const tokenCount = countNormalizedTokens(effectiveTr);
 
-          // If Gemini returned realistic lastEvaluatedIndex, apply it; otherwise use local full alignment on transcript
           if (lastEval >= 0 && !(lastEval === 0 && tokenCount >= 3)) {
             for (let i = 0; i <= lastEval; i++) {
               if (errMap[i] !== undefined) {
@@ -1614,47 +1628,19 @@
           showToast(`تعذر التحليل السحابي الكامل لـ Gemini (${gemErr.message}) — تم اعتماد المطابقة المحلية.`);
           if (state.hifdh.liveTranscript) {
             applyAlignedWordsToState(state.hifdh.liveTranscript);
-          } else {
-            // Last-chance transcription via gemini_chunk if analyze JSON failed
-            try {
-              const fb = await apiPost('./api/speech.php', {
-                action: 'gemini_chunk',
-                audioBase64: fullWav.wavBase64,
-                contextPrompt: state.hifdh.words.slice(0, 30).map((w) => w.textWarsh).join(' '),
-              });
-              if (fb.transcript) {
-                state.hifdh.liveTranscript = fb.transcript.trim();
-                document.getElementById('hifdh-live-text').textContent = state.hifdh.liveTranscript;
-                applyAlignedWordsToState(state.hifdh.liveTranscript);
-              }
-            } catch (_) {}
           }
         }
       } else {
-        // LOCAL_BROWSER / OPENROUTER_FREE / oversized WAV
+      */
+      {
+        // LOCAL_BROWSER uniquement
         let effectiveTr = (state.hifdh.liveTranscript || '').trim();
-
-        // Mobile fallback: if Browser Web Speech captured no transcript despite clean WAV, use server Gemini if configured
-        if (!effectiveTr && canUploadFullWav && (state.serverStatus.hasGeminiKey || state.customGeminiKey)) {
-          try {
-            const fb = await apiPost('./api/speech.php', {
-              action: 'gemini_chunk',
-              audioBase64: fullWav.wavBase64,
-              contextPrompt: state.hifdh.words.slice(0, 30).map((w) => w.textWarsh).join(' '),
-            });
-            if (fb.transcript && fb.transcript.trim()) {
-              effectiveTr = fb.transcript.trim();
-              state.hifdh.liveTranscript = effectiveTr;
-              document.getElementById('hifdh-live-text').textContent = effectiveTr;
-              showToast('تم تفريغ الصوت المسجل تلقائياً لعدم توفر الإملاء الصوتي في المتصفح.');
-            }
-          } catch (_) {}
-        }
 
         if (effectiveTr) {
           applyAlignedWordsToState(effectiveTr);
         }
 
+        /* [LLM API COMMENTED - LOCAL ONLY]
         if (state.engineMode === 'OPENROUTER_FREE' && effectiveTr) {
           try {
             const missed = state.hifdh.words
@@ -1677,10 +1663,11 @@
             aiFeedback = `تعذّر الحصول على مراجعة OpenRouter (${orErr.message}).`;
           }
         }
+        */
       }
 
       if (!state.hifdh.liveTranscript.trim()) {
-        showToast('لم يُلتقط كلام مقروء في التسجيل — تأكد من الصوت أو اختر محرك Gemini.');
+        showToast('لم يُلتقط كلام مقروء في التسجيل — تأكد من الميكروفون أو جرّب متصفح Chrome/Edge.');
       }
 
       updateHifdhStatsBadge();
@@ -1848,7 +1835,8 @@
      Event Wiring & Initialization
      ------------------------------------------------------------------------ */
   function bindEvents() {
-    // Startup Engine Choice
+    // [LLM API COMMENTED - LOCAL ONLY] Startup Engine Choice désactivé
+    /*
     document.querySelectorAll('[data-select-engine]').forEach((btn) => {
       btn.addEventListener('click', () => {
         selectEngineMode(btn.getAttribute('data-select-engine'));
@@ -1871,6 +1859,25 @@
     document.getElementById('btn-engine-switch').addEventListener('click', () => {
       showStartupOverlay(true);
     });
+    */
+
+    const dismissGuideBtn = document.getElementById('btn-dismiss-guide');
+    if (dismissGuideBtn) {
+      dismissGuideBtn.addEventListener('click', () => {
+        saveStorage(STORAGE_KEYS.hideGuide, '1');
+        document.getElementById('welcome-guide-card').classList.add('hidden');
+      });
+    }
+
+    const listenPageBtn = document.getElementById('btn-mushaf-listen');
+    if (listenPageBtn) {
+      listenPageBtn.addEventListener('click', () => {
+        const page = state.pageData;
+        if (page && page.ayahs && page.ayahs.length > 0) {
+          window.WarshAudio.playAyahs(page.ayahs, page.audioMap, page.ayahs[0].id);
+        }
+      });
+    }
 
     // Top bar & Reading controls
     document.getElementById('btn-open-index').addEventListener('click', () => openIndexSheet('surahs'));
@@ -1972,11 +1979,14 @@
     bindAudioSubscription();
     bindEvents();
 
-    if (!state.engineMode) {
-      showStartupOverlay(false);
-    } else {
-      refreshServerStatus();
+    if (loadStorage(STORAGE_KEYS.hideGuide, '') === '1') {
+      const guideEl = document.getElementById('welcome-guide-card');
+      if (guideEl) guideEl.classList.add('hidden');
     }
+
+    // [LLM API COMMENTED - LOCAL ONLY] Ouverture directe en mode local
+    state.engineMode = 'LOCAL_BROWSER';
+    saveStorage(STORAGE_KEYS.engineMode, 'LOCAL_BROWSER');
 
     loadPage(state.currentPage);
   }

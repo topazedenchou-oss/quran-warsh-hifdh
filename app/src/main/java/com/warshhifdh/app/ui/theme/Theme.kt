@@ -2,6 +2,7 @@ package com.warshhifdh.app.ui.theme
 
 import android.content.Context
 import android.graphics.Typeface
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -84,7 +85,10 @@ fun WarshHifdhTheme(
         MushafThemeMode.OLED_DARK -> OledDarkColorScheme
     }
 
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+    CompositionLocalProvider(
+        LocalLayoutDirection provides LayoutDirection.Rtl,
+        LocalContentColor provides colorScheme.onBackground
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             content = content

@@ -175,11 +175,15 @@ class HifdhViewModel @Inject constructor(
 
     fun selectEngineMode(mode: RecognitionEngineMode) {
         if (_uiState.value.isRecording || _uiState.value.isAnalyzing) return
+        // [LLM API COMMENTED - LOCAL ONLY] Toujours forcer OFFLINE_WHISPER
+        val resolvedMode = RecognitionEngineMode.OFFLINE_WHISPER
+        /*
         val resolvedMode = when (mode) {
             RecognitionEngineMode.GEMINI_API -> if (currentGeminiApiKey.isNotBlank()) mode else RecognitionEngineMode.OFFLINE_WHISPER
             RecognitionEngineMode.OPENROUTER_API -> if (currentOpenRouterApiKey.isNotBlank()) mode else RecognitionEngineMode.OFFLINE_WHISPER
             RecognitionEngineMode.OFFLINE_WHISPER -> mode
         }
+        */
         viewModelScope.launch {
             prefsRepository.setRecognitionEngineMode(resolvedMode)
             _uiState.update { it.copy(openRouterCreditRequired = false, geminiFallbackUsed = false) }
@@ -450,6 +454,13 @@ class HifdhViewModel @Inject constructor(
             }
             for (chunk in channel) {
                 val contextPrompt = buildContextPrompt()
+                // [LLM API COMMENTED - LOCAL ONLY] Exécution locale Whisper uniquement
+                val rawTranscript = if (voicePipeline.isModelAvailable() && voicePipeline.prepareModel()) {
+                    voicePipeline.transcribeChunk(chunk.samples, contextPrompt)
+                } else {
+                    ""
+                }
+                /*
                 val rawTranscript = when (activeEngineMode) {
                     RecognitionEngineMode.GEMINI_API -> {
                         if (geminiKey.isNotBlank()) {
@@ -482,6 +493,7 @@ class HifdhViewModel @Inject constructor(
                         voicePipeline.transcribeChunk(chunk.samples, contextPrompt)
                     }
                 }
+                */
                 if (rawTranscript.isBlank()) continue
 
                 val dedupedTranscript = deduplicateBoundaryOverlap(rawTranscript)
@@ -834,6 +846,8 @@ class HifdhViewModel @Inject constructor(
             val hasFile = file.exists() && file.length() > 44L
             _uiState.update { it.copy(hasRecording = hasFile) }
 
+            // [LLM API COMMENTED - LOCAL ONLY]
+            /*
             if (hasFile && activeMode == RecognitionEngineMode.GEMINI_API && currentGeminiApiKey.isNotBlank()) {
                 val current = _uiState.value
                 when (
@@ -876,6 +890,7 @@ class HifdhViewModel @Inject constructor(
                     }
                 }
             }
+            */
 
             if (hasFile) {
                 val incrementalTranscript = committedChunkTexts.joinToString(" ").trim()
@@ -963,6 +978,8 @@ class HifdhViewModel @Inject constructor(
             _uiState.update {
                 it.copy(isAnalyzing = true, showSummaryDialog = false, noSpeechDetected = false)
             }
+            // [LLM API COMMENTED - LOCAL ONLY]
+            /*
             val activeMode = _uiState.value.engineMode
             if (activeMode == RecognitionEngineMode.GEMINI_API && currentGeminiApiKey.isNotBlank()) {
                 val res = geminiSpeechClient.analyzeFullRecitation(
@@ -991,6 +1008,7 @@ class HifdhViewModel @Inject constructor(
                     _uiState.update { it.copy(openRouterCreditRequired = true) }
                 }
             }
+            */
 
             if (voicePipeline.isModelAvailable() && voicePipeline.prepareModel()) {
                 val fullTranscript = voicePipeline.transcribeRecordedFile()
@@ -1026,6 +1044,8 @@ class HifdhViewModel @Inject constructor(
                     else -> newWord
                 }
             }
+            // [LLM API COMMENTED - LOCAL ONLY]
+            /*
             if (current.engineMode == RecognitionEngineMode.OPENROUTER_API &&
                 currentOpenRouterApiKey.isNotBlank()
             ) {
@@ -1038,6 +1058,7 @@ class HifdhViewModel @Inject constructor(
                     apiKey = currentOpenRouterApiKey
                 )
             }
+            */
             _uiState.update {
                 it.copy(
                     words = mergedWords,

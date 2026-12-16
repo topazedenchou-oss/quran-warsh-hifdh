@@ -24,3 +24,9 @@ web/config.local.php
 web/storage/*.db
 web-deploy/
 *.zip
+
+# Play Store signing secrets & store deliverables
+keystore.properties
+*.jks
+*.keystore
+play-store-assets/
